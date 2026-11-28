@@ -109,4 +109,58 @@ function drawSinclairMark({ x, y, scale, below }, { face, gap: gapInk, ground })
   return drawn
 }
 
-export { SINCLAIR_MARK, drawSinclairMark }
+function rectanglePath({ left, right, top, bottom }) {
+  return `M ${left} ${top} H ${right} V ${bottom} H ${left} Z`
+}
+
+// The mark traced in outline in one ink, as the SJS1 joystick wears it, at so
+// many times its own size, its blocks' top left corner where given: each
+// block's edge, its dot's and its opening's traced so thick inside it, and
+// each groove a stroke as thick along its middle. Answers its drawing's
+// elements.
+function drawSinclairOutline({ x, y, scale }, { ink, thickness }) {
+  const height = MARK.height * scale,
+    rise = MARK.rise * scale,
+    dotGap = MARK.dotGap * scale,
+    drawn = []
+
+  for (const [index, block] of BLOCKS.entries()) {
+    const left = x + block.left * scale,
+      right = x + block.right * scale,
+      top = block.stem ? y - rise : y,
+      edges = [{ left, right, top, bottom: y + height }],
+      grooves = block.grooves ?? [],
+      clip = `sinclair-outline-${index}`
+
+    if (block.dot) {
+      edges.push({ left, right, top: y - rise, bottom: y - dotGap })
+    }
+
+    if (block.opening) {
+      const { opening } = block
+
+      edges.push({
+        left: x + opening.left * scale,
+        right: x + opening.right * scale,
+        top: y + opening.top * scale,
+        bottom: y + opening.bottom * scale
+      })
+    }
+
+    // Each opening lies within its block, so the even-odd rule cuts it from the block's face.
+    const outline = edges.map(rectanglePath).join(" "),
+      middles = grooves.map(function ({ left: from, right: to, middle }) {
+        return `M ${x + from * scale} ${y + middle * scale} H ${x + to * scale}`
+      }),
+      strokes = middles.join(" ")
+
+    drawn.push(
+      `<defs><clipPath id="${clip}"><path d="${outline}" clip-rule="evenodd"/></clipPath></defs>`,
+      `<g clip-path="url(#${clip})" fill="none" stroke="${ink}"><path d="${outline}" stroke-width="${2 * thickness}"/><path d="${strokes}" stroke-width="${thickness}"/></g>`
+    )
+  }
+
+  return drawn
+}
+
+export { SINCLAIR_MARK, drawSinclairMark, drawSinclairOutline }

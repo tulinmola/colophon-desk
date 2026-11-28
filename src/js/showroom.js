@@ -23,7 +23,8 @@ const PANEL_ARRIVING = [
 const DRAGGED = 10,
   TURN_ACROSS = Math.PI
 
-const LEGENDS = { monitor: "Monitor", television: "Television" }
+const LEGENDS = { monitor: "Monitor", television: "Television" },
+  EITHER_LEGEND = "Television or monitor"
 
 // How a computer is named in each language it was sold in.
 const ADJECTIVES = { en: "English", fr: "French", de: "German", es: "Spanish" }
@@ -59,14 +60,12 @@ function itemOf({ name, title, maker, year, features }) {
   </li>`
 }
 
-// Each input is named as the desk names the kind of piece it chooses, so the
-// form asks for the desk in the desk's own terms.
-function optionOf(name, type, chosen) {
-  const { title, maker, kind, description } = PIECES[name],
+function optionOf(name, { type, choice, chosen }) {
+  const { title, maker, description } = PIECES[name],
     checked = chosen ? "checked" : ""
 
   return html`<label>
-    <input type="${type}" name="${kind}" value="${name}" ${checked} />
+    <input type="${type}" name="${choice}" value="${name}" ${checked} />
     <span class="name">${title}</span>
     <span class="made">${maker} · ${description}</span>
   </label>`
@@ -82,8 +81,34 @@ function languageOptionOf(language, keyboard, chosen) {
   </label>`
 }
 
-function formOf({ name, versions, displays, beside }, language, chosen) {
-  const sold = Object.entries(versions),
+function displaysOf({ displays, cannotStandBefore = {} }, language) {
+  const unfit = cannotStandBefore[language] ?? []
+
+  return displays.filter(display => !unfit.includes(display))
+}
+
+// The displays offered, the one given chosen.
+function displayChoiceOf(offered, chosen) {
+  const offeredKinds = offered.map(each => PIECES[each].kind),
+    kinds = new Set(offeredKinds),
+    [kind] = kinds,
+    mixed = kinds.size > 1,
+    legend = mixed ? EITHER_LEGEND : LEGENDS[kind],
+    displayed = offered
+      .map(each => optionOf(each, { type: "radio", choice: "display", chosen: each == chosen }))
+      .join("")
+
+  return html`<fieldset class="displays">
+    <legend>${legend}</legend>
+    ${displayed}
+  </fieldset>`
+}
+
+// The display chosen is shown where the version could stand before it, and
+// otherwise the first it could.
+function formOf(computer, language, chosen) {
+  const { name, versions, beside } = computer,
+    sold = Object.entries(versions),
     several = sold.length > 1,
     lettered = sold
       .map(([each, keyboard]) => languageOptionOf(each, keyboard, each == language))
@@ -94,17 +119,20 @@ function formOf({ name, versions, displays, beside }, language, chosen) {
           ${lettered}
         </fieldset>`
       : "",
-    [first] = displays,
-    { kind } = PIECES[first],
-    displayed = displays.map(each => optionOf(each, "radio", chosen.includes(each))).join(""),
-    offeredBeside = beside.map(each => optionOf(each, "checkbox", chosen.includes(each))).join("")
+    offered = displaysOf(computer, language),
+    [first] = offered,
+    shown = offered.find(each => chosen.includes(each)) ?? first,
+    displayChoice = displayChoiceOf(offered, shown),
+    offeredBeside = beside
+      .map(function (each) {
+        const { kind } = PIECES[each]
+
+        return optionOf(each, { type: "checkbox", choice: kind, chosen: chosen.includes(each) })
+      })
+      .join("")
 
   return html`<input type="hidden" name="computer" value="${name}" />
-    ${languageChoice}
-    <fieldset>
-      <legend>${LEGENDS[kind]}</legend>
-      ${displayed}
-    </fieldset>
+    ${languageChoice} ${displayChoice}
     <fieldset>
       <legend>Beside it</legend>
       ${offeredBeside}
@@ -131,13 +159,15 @@ function whyNotRunning({ name, title, displays }, display) {
 
 // A desk is asked for as the set-up's form asks for it: by the language it is
 // lettered in and by each piece chosen under the name of its kind. One naming
-// no display, or none the desk runs, is not a desk, and one naming a language
-// its computer was not sold in takes the first it would be set up in.
+// no display its version could stand before, or none the desk runs, is not a
+// desk, and one naming a language its computer was not sold in takes the
+// first it would be set up in.
 function deskAsked(computer, query) {
-  const { name, versions, displays, beside } = computer,
+  const { name, versions, beside } = computer,
     asked = query.get("language"),
     sold = Object.hasOwn(versions, asked),
     language = sold ? asked : languageAtFirst(computer),
+    displays = displaysOf(computer, language),
     chosen = [...displays, ...beside].filter(each =>
       query.getAll(PIECES[each].kind).includes(each)
     ),
@@ -148,11 +178,10 @@ function deskAsked(computer, query) {
 }
 
 // What a computer is set up with: what the desk asked for stands with it, or
-// else its first display and whatever it is offered with from the start.
-function chosenFor({ displays, chosenAtFirst }, desk) {
-  const [first] = displays
-
-  return desk?.chosen ?? [first, ...chosenAtFirst]
+// else whatever it is offered with from the start, before the first display
+// the form offers.
+function chosenFor({ chosenAtFirst }, desk) {
+  return desk?.chosen ?? chosenAtFirst
 }
 
 function sameDesk(one, other) {
@@ -388,6 +417,7 @@ class Showroom {
     this.#titled = document.title
     this.#form.addEventListener("change", event => this.onChanged(event))
     this.#form.addEventListener("submit", event => this.onSwitchedOn(event))
+    this.#form.addEventListener("formdata", event => this.onFormData(event))
     back.addEventListener("click", linked)
     setUpLink.addEventListener("click", linked)
     addEventListener("popstate", () => this.onAddressChanged())
@@ -451,13 +481,26 @@ class Showroom {
       return
     }
 
-    const chosen = this.#piecesChosen(),
-      framing = this.#framing()
-
     this.#trouble = ""
-    this.#tell()
-    this.#drawn.choose(chosen, framing)
-    this.#draw()
+    this.#choosePieces()
+  }
+
+  // Every piece beside the computer is named on the form as the desk names its
+  // kind, but the display is one choice: the desk is asked for it as what it
+  // is, a monitor or a television, in its place.
+  onFormData({ formData }) {
+    const entries = Array.from(formData)
+
+    for (const [key] of entries) {
+      formData.delete(key)
+    }
+
+    for (const [key, value] of entries) {
+      const display = key == "display",
+        asked = display ? PIECES[value].kind : key
+
+      formData.append(asked, value)
+    }
   }
 
   onPointerEnter(computer) {
@@ -634,12 +677,9 @@ class Showroom {
     this.#arrived = true
     this.#laySetUp(computer, chosenAtFirst)
 
-    const arriving = this.#animate(this.#panel, PANEL_ARRIVING, ARRIVING),
-      chosen = this.#piecesChosen(),
-      framing = this.#framing()
+    const arriving = this.#animate(this.#panel, PANEL_ARRIVING, ARRIVING)
 
-    setUp.choose(chosen, framing)
-    this.#draw()
+    this.#choosePieces()
     await arriving.finished
     arriving.cancel()
   }
@@ -697,14 +737,9 @@ class Showroom {
 
     await Promise.all([flying, arriving.finished])
     arriving.cancel()
-
-    const chosen = this.#piecesChosen(),
-      framing = this.#framing()
-
-    setUp.choose(chosen, framing)
+    this.#choosePieces()
     this.#setUpSection.inert = false
     this.#heading.focus({ preventScroll: true })
-    this.#draw()
   }
 
   // The pieces go while the other computers load; then the computer flies
@@ -842,13 +877,9 @@ class Showroom {
 
     await Promise.all([flying, arriving.finished])
     arriving.cancel()
-
-    const framing = this.#framing()
-
-    setUp.choose(chosen, framing)
+    this.#choosePieces()
     this.#setUpSection.inert = false
     this.#heading.focus({ preventScroll: true })
-    this.#draw()
   }
 
   async #fly() {
@@ -971,7 +1002,35 @@ class Showroom {
 
     this.#languages.set(computer.name, language)
     this.#name(computer, language)
+    this.#offerDisplays(computer, language)
     await this.#drawn.takeLanguage(language)
+    this.#draw()
+  }
+
+  // A version is offered the displays it could stand before: the one standing
+  // stays where it is among them, and otherwise the first of them comes.
+  #offerDisplays(computer, language) {
+    const offered = displaysOf(computer, language),
+      choice = this.#form.querySelector(".displays"),
+      chosen = this.#piecesChosen(),
+      kept = offered.find(each => chosen.includes(each)),
+      [first] = offered,
+      swapped = kept == null
+
+    choice.outerHTML = displayChoiceOf(offered, kept ?? first)
+
+    if (swapped) {
+      this.#choosePieces()
+    }
+  }
+
+  // What the form has chosen comes onto the desk, and the line says so.
+  #choosePieces() {
+    const chosen = this.#piecesChosen(),
+      framing = this.#framing()
+
+    this.#tell()
+    this.#drawn.choose(chosen, framing)
     this.#draw()
   }
 

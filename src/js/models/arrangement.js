@@ -2,7 +2,7 @@ import Plug from "./plug"
 import { Vector3 } from "three/webgpu"
 import boundsOf from "./bounds_of"
 
-// "The computer should be placed centrally in front of the monitor, but as far away from the screen as possible" [A], CPC6128 User Instructions, Installation Notes: https://archive.org/details/amstrad-cpc-6128-user-manual. How far the desk stands the monitor or television behind is its own choice, room for a hand to plug in what joins them; one gap stands between the computer and a drive or a power supply beside it; and a wider one between a recorder and whatever stands nearest it, the computer, the display or the supply, whichever reaches furthest across, for its jacks face that way and the plugs in them want room. All are measured from what each model reaches, and all are arrangement choices, not measurements.
+// "The computer should be placed centrally in front of the monitor, but as far away from the screen as possible" [A], CPC6128 User Instructions, Installation Notes: https://archive.org/details/amstrad-cpc-6128-user-manual. How far the desk stands the monitor or television behind is its own choice, room for a hand to plug in what joins them; one gap stands between the computer and a drive, a power supply or a joystick beside it; and a wider one between a recorder and whatever stands nearest it, the computer, the display or the supply, whichever reaches furthest across, for its jacks face that way and the plugs in them want room. All are measured from what each model reaches, and all are arrangement choices, not measurements.
 const BEHIND = 0.1,
   GAP = 0.03,
   RECORDER_GAP = 0.06
@@ -74,15 +74,17 @@ function interfacePlug(drive) {
   return new Plug(unit, OFF_CONNECTOR, () => layRibbon(drive))
 }
 
-// A power supply lies at the computer's right, a gap beside it, its front in
-// line with the computer's.
-function standSupply(supply, reach) {
-  supply.position.set(0, 0, 0)
-  supply.rotation.set(0, SUPPLY_TURN, 0)
+// A piece stands at the right of what is given, a gap beside it, its front in
+// line with the computer's, turned as given: a power supply as its lead wants,
+// and a modulator square, "next to the right hand end" [A], CPC6128 User
+// Instructions, ch. 1: https://archive.org/details/amstrad-cpc-6128-user-manual
+function standRightOf(piece, reach, turn) {
+  piece.position.set(0, 0, 0)
+  piece.rotation.set(0, turn, 0)
 
-  const own = boundsOf(supply)
+  const own = boundsOf(piece)
 
-  supply.position.set(reach.max.x + GAP - own.min.x, 0, reach.max.z - own.max.z)
+  piece.position.set(reach.max.x + GAP - own.min.x, 0, reach.max.z - own.max.z)
 }
 
 function standDrive(drive, reach, display) {
@@ -94,6 +96,15 @@ function standDrive(drive, reach, display) {
 
   unit.position.set(left, 0, reach.max.z)
   layRibbon(drive)
+}
+
+// A joystick stands at the computer's left, where a +2 photographed from above has its SJS1 [E]: https://www.sinclaircollection.site/wp-content/uploads/2022/02/22_10_7.jpg. A gap beside the computer, and its front in line with the computer's, are arrangement choices.
+function standJoystick(joystick, reach) {
+  joystick.position.set(0, 0, 0)
+
+  const own = boundsOf(joystick)
+
+  joystick.position.set(reach.min.x - GAP - own.max.x, 0, reach.max.z - own.max.z)
 }
 
 // At the computer's right, its front in line with the computer's: a recorder
@@ -112,13 +123,16 @@ function standBeside(recorder, reach, display, supply) {
 
 // Each piece is stood from where it would stand alone, so a desk whose pieces
 // change is arranged again whole. The leads fixed to the computer and to the
-// pieces are stowed while they are measured, and laid once all stand, each
-// into whichever has its socket, the computer's last, each over the leads
-// laid before it and their plugs where it passes them; one whose socket
-// stands nowhere stays stowed.
-function arrange(computer, { monitor, television, drive, recorder, supply }) {
+// pieces are stowed while they are measured, and laid once all stand: a
+// piece's into the computer where it has the socket, else into whichever piece
+// has, and the computer's last, each over the leads laid before it and their
+// plugs where it passes them; one whose socket stands nowhere stays stowed.
+// At the computer's right a drive stands nearest, for its ribbon is short and a
+// modulator's coiled leads stretch, then a modulator, and anything else beyond:
+// an arrangement choice.
+function arrange(computer, { monitor, television, modulator, drive, recorder, supply, joystick }) {
   const display = monitor ?? television,
-    pieces = [display, drive, recorder, supply].filter(piece => piece != null),
+    pieces = [display, modulator, drive, recorder, supply, joystick].filter(piece => piece != null),
     piecesLeads = pieces.flatMap(piece => piece.leads)
 
   for (const lead of [...computer.leads, ...piecesLeads]) {
@@ -137,23 +151,46 @@ function arrange(computer, { monitor, television, drive, recorder, supply }) {
 
   standBehind(display, behind)
 
+  const right = reach.clone()
+
   if (drive) {
     standDrive(drive, reach, display)
+
+    const driveBounds = boundsOf(drive)
+
+    right.union(driveBounds)
+  }
+
+  if (modulator) {
+    standRightOf(modulator, right, 0)
+
+    const modulatorBounds = boundsOf(modulator)
+
+    right.union(modulatorBounds)
   }
 
   if (supply) {
-    standSupply(supply, reach)
+    standRightOf(supply, right, SUPPLY_TURN)
   }
 
   if (recorder) {
-    standBeside(recorder, reach, display, supply)
+    standBeside(recorder, right, display, supply)
   }
 
-  for (const lead of piecesLeads) {
-    const socketed = computer.getObjectByName(lead.socket) != null
+  if (joystick) {
+    standJoystick(joystick, reach)
+  }
 
-    if (socketed) {
-      lead.lay(computer)
+  for (const piece of pieces) {
+    const others = pieces.filter(other => other != piece),
+      models = [computer, ...others]
+
+    for (const lead of piece.leads) {
+      const joined = models.find(model => model.getObjectByName(lead.socket) != null)
+
+      if (joined) {
+        lead.lay(joined)
+      }
     }
   }
 

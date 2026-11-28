@@ -4,7 +4,9 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { Color } from "three"
 import { EXTMeshGPUInstancing } from "@gltf-transform/extensions"
 import { Resvg } from "@resvg/resvg-js"
+import { buildAdaptor172068 } from "./models/adaptor172068.js"
 import { buildCf2 } from "./models/cf2.js"
+import { buildCm8833 } from "./models/cm8833.js"
 import { buildCpc464 } from "./models/cpc464.js"
 import { buildCpc6128 } from "./models/cpc6128.js"
 import { buildCpc664 } from "./models/cpc664.js"
@@ -15,8 +17,12 @@ import { buildDdi1 } from "./models/ddi1.js"
 import { buildGt64 } from "./models/gt64.js"
 import { buildGt65 } from "./models/gt65.js"
 import { buildKv1400 } from "./models/kv1400.js"
+import { buildMp1 } from "./models/mp1.js"
+import { buildMp2 } from "./models/mp2.js"
+import { buildSjs1 } from "./models/sjs1.js"
 import { buildSoundOnSoundC15 } from "./models/sound_on_sound_c15.js"
 import { buildSpectrum48 } from "./models/spectrum48.js"
+import { buildSpectrumPlus2 } from "./models/spectrumplus2.js"
 import { buildUk1400 } from "./models/uk1400.js"
 import { fileURLToPath } from "node:url"
 import opencascade from "replicad-opencascadejs"
@@ -126,6 +132,12 @@ function partsWithin(parts) {
   return parts.flatMap(part => (Object.hasOwn(part, "parts") ? partsWithin(part.parts) : [part]))
 }
 
+function keysWithin(parts) {
+  const keyed = partsWithin(parts).filter(part => Object.hasOwn(part, "keys"))
+
+  return keyed.flatMap(part => part.keys)
+}
+
 function createInstancing(document, parts) {
   const standsForKeys = partsWithin(parts).some(part => Object.hasOwn(part, "keys"))
 
@@ -162,7 +174,10 @@ function createMaterials(document, parts) {
   return gltfMaterials
 }
 
-function createKeyInstances(document, buffer, instancing, part) {
+// Each key carries its number in the firmware's key matrix, and, on a keyboard
+// where some key closes a shift with its own place, as the +2's added keys do,
+// a shift too, its own number where it closes one place.
+function createKeyInstances(document, buffer, { instancing, shifting }, part) {
   const tilt = tiltAboutX(part.tilt),
     places = part.keys.flatMap(key => key.place),
     tilts = part.keys.flatMap(() => tilt),
@@ -175,14 +190,23 @@ function createKeyInstances(document, buffer, instancing, part) {
     translation = createAccessor(document, buffer, "VEC3", translations),
     rotation = createAccessor(document, buffer, "VEC4", rotations),
     keyNumber = createAccessor(document, buffer, "SCALAR", keyNumbers),
-    legend = createAccessor(document, buffer, "VEC4", legendRectangles)
+    legend = createAccessor(document, buffer, "VEC4", legendRectangles),
+    instances = instancing
+      .createInstancedMesh()
+      .setAttribute("TRANSLATION", translation)
+      .setAttribute("ROTATION", rotation)
+      .setAttribute("_KEY", keyNumber)
+      .setAttribute("_LEGEND", legend)
 
-  return instancing
-    .createInstancedMesh()
-    .setAttribute("TRANSLATION", translation)
-    .setAttribute("ROTATION", rotation)
-    .setAttribute("_KEY", keyNumber)
-    .setAttribute("_LEGEND", legend)
+  if (shifting) {
+    const shifts = part.keys.map(key => key.shift ?? key.number),
+      shiftNumbers = new Float32Array(shifts),
+      shift = createAccessor(document, buffer, "SCALAR", shiftNumbers)
+
+    instances.setAttribute("_SHIFT", shift)
+  }
+
+  return instances
 }
 
 function placeNode(node, place) {
@@ -193,7 +217,7 @@ function placeNode(node, place) {
 }
 
 function createPartNode(
-  { document, buffer, instancing, gltfMaterials, tessellation, name, languages },
+  { document, buffer, instancing, shifting, gltfMaterials, tessellation, name, languages },
   part
 ) {
   const meshed = part.shape.mesh(tessellation),
@@ -224,7 +248,7 @@ function createPartNode(
     turned = Object.hasOwn(part, "tilt") && !standsForKeys
 
   if (standsForKeys) {
-    const keyInstances = createKeyInstances(document, buffer, instancing, part)
+    const keyInstances = createKeyInstances(document, buffer, { instancing, shifting }, part)
 
     node.setExtension("EXT_mesh_gpu_instancing", keyInstances)
   }
@@ -371,7 +395,17 @@ async function writeModel(name, { tessellation, parts, prints }) {
     instancing = createInstancing(document, parts),
     gltfMaterials = createMaterials(document, parts),
     languages = languagesOf(prints),
-    model = { document, buffer, instancing, gltfMaterials, tessellation, name, languages }
+    shifting = keysWithin(parts).some(key => key.shift != null),
+    model = {
+      document,
+      buffer,
+      instancing,
+      shifting,
+      gltfMaterials,
+      tessellation,
+      name,
+      languages
+    }
 
   for (const part of parts) {
     const node = createNode(model, part)
@@ -397,14 +431,20 @@ const models = [
   { name: "ctm644", built: buildCtm644() },
   { name: "gt64", built: buildGt64() },
   { name: "gt65", built: buildGt65() },
+  { name: "mp1", built: buildMp1() },
+  { name: "mp2", built: buildMp2() },
   { name: "kv1400", built: buildKv1400() },
+  { name: "cm8833", built: buildCm8833() },
   { name: "spectrum48", built: buildSpectrum48() },
+  { name: "spectrumplus2", built: buildSpectrumPlus2() },
   { name: "uk1400", built: buildUk1400() },
+  { name: "adaptor172068", built: buildAdaptor172068() },
   { name: "cf2", built: buildCf2() },
   { name: "ct15", built: buildCt15() },
   { name: "ddi1", built: buildDdi1() },
   { name: "crc1001", built: buildCrc1001() },
-  { name: "sound_on_sound_c15", built: buildSoundOnSoundC15() }
+  { name: "sound_on_sound_c15", built: buildSoundOnSoundC15() },
+  { name: "sjs1", built: buildSjs1() }
 ]
 
 for (const model of models) {

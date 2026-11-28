@@ -20,7 +20,10 @@ const LOWEST = 5,
   HIGHEST = 85,
   RETURN_MILLISECONDS = 500
 
-// A display comes in from the left, behind the computer, where nothing else stands, and a piece beside it from the right, each from wholly beyond the canvas, a little further still and lifted, both in metres, and each goes back the way it came. Each takes so many milliseconds, those coming one after another by the stagger; those coming, and those staying that move to new places, set off once the others have gone, for a display going and a display coming pass the same way; and the glass fades in or out. Presentation choices.
+// A display comes in from the left, behind the computer, where nothing else stands, and a joystick from the left, where it stands; any other piece comes from the right. Presentation choices: the kinds that come from the left.
+const FROM_THE_LEFT = ["monitor", "television", "joystick"]
+
+// Each comes from wholly beyond the canvas, a little further still and lifted, both in metres, and each goes back the way it came. Each takes so many milliseconds, those coming one after another by the stagger; those coming, and those staying that move to new places, set off once the others have gone, for a display going and a display coming pass the same way; and the glass fades in or out. Presentation choices.
 const BEYOND = 0.05,
   LIFT = 0.12,
   COMING_MILLISECONDS = 550,
@@ -49,7 +52,7 @@ function cornersOf({ min, max }) {
 }
 
 // Each piece stands as the kind the desk takes it as: a monitor, a television,
-// a drive, a recorder or a power supply.
+// a modulator, a drive, a recorder, a power supply or a joystick.
 function piecesBy(names, models) {
   const pieces = {}
 
@@ -140,7 +143,6 @@ export default class SetUp {
   #awaiting = new Map()
   #computer = null
   #corners = []
-  #display = null
   #eye = new PerspectiveCamera()
   #glass
   #middle = new Vector3()
@@ -156,15 +158,20 @@ export default class SetUp {
   #turnedPose = new Pose()
   #width
 
-  // Every piece the computer may be given, or always stands with, is loaded, so
-  // that choosing one never waits on it.
-  async load({ name, displays, beside, alongside = [] }, { anisotropy, studio, language }) {
-    const names = [...displays, ...beside, ...alongside],
+  // Every piece the computer may be given, or always stands with, or stands
+  // with before a television, is loaded, so that choosing one never waits on it.
+  async load(
+    { name, displays, beside, alongside = [], modulator = null },
+    { anisotropy, studio, language }
+  ) {
+    const modulated = modulator != null,
+      fed = modulated ? [modulator] : [],
+      names = [...displays, ...fed, ...beside, ...alongside],
       loading = names.map(each => Model.load(each, { anisotropy, small: true, language })),
       pieces = await Promise.all(loading)
 
     this.#name = name
-    this.#offered = { displays, beside, alongside }
+    this.#offered = { displays, beside, alongside, modulator }
     studio.light(this.scene)
 
     for (const [index, piece] of pieces.entries()) {
@@ -212,7 +219,8 @@ export default class SetUp {
   choose(chosen, framing) {
     const stood = this.#standing,
       offered = chosen.filter(name => this.#pieces.has(name)),
-      wanted = [...offered, ...this.#offered.alongside],
+      fed = this.#fedThrough(offered),
+      wanted = [...offered, ...fed, ...this.#offered.alongside],
       going = [...stood].filter(name => !wanted.includes(name)),
       { leads } = this.#computer,
       joinedBefore = leads.map(lead => [lead, lead.joined]),
@@ -240,7 +248,6 @@ export default class SetUp {
 
     arrange(this.#computer, pieces)
     this.#standing = new Set(wanted)
-    this.#display = wanted.find(name => this.#offered.displays.includes(name))
     this.#findSockets()
 
     this.#leaveBehind(joinedBefore)
@@ -311,7 +318,6 @@ export default class SetUp {
 
     const pulling = this.#pull(standing)
 
-    this.#display = null
     this.#standing = new Set()
 
     for (const name of standing) {
@@ -347,8 +353,8 @@ export default class SetUp {
       moving ||= going
     }
 
-    for (const [plug, piece] of this.#awaiting) {
-      const still = [piece, plug.part].every(each => !this.#motions.has(each))
+    for (const [plug, pieces] of this.#awaiting) {
+      const still = [...pieces, plug.part].every(each => !this.#motions.has(each))
 
       if (still) {
         const plugging = plug.plugIn()
@@ -435,7 +441,7 @@ export default class SetUp {
 
   #go(name, { stance: from, reach }, framing, delay) {
     const piece = this.#pieces.get(name),
-      { leads } = this.#computer,
+      leads = this.#leads,
       offstage = this.#offstageOf(name, reach, framing),
       to = aside(from, offstage),
       duration = REDUCED_MOTION.matches ? 0 : GOING_MILLISECONDS,
@@ -458,8 +464,7 @@ export default class SetUp {
     const piece = this.#pieces.get(name),
       [whole] = from,
       [wholeTo] = to,
-      displayed = name == this.#display,
-      shifting = stayed && displayed && !whole.position.equals(wholeTo.position),
+      shifting = stayed && !whole.position.equals(wholeTo.position),
       reduced = REDUCED_MOTION.matches,
       duration = stayed ? MOVING_MILLISECONDS : COMING_MILLISECONDS,
       ease = stayed ? Motion.easeInOut : Motion.easeOut,
@@ -473,20 +478,19 @@ export default class SetUp {
   }
 
   // A piece moving stands between where it stood and where it goes, and what
-  // it carries follows it: a drive's ribbon is laid again, and while a display
-  // shifts where it stands the leads joining it to the computer are placed
-  // again in their sockets, so that a plug in its socket stays there.
+  // it carries follows it: a drive's ribbon is laid again, and while a piece
+  // that stays shifts where it stands, its own leads and those joining it are
+  // placed again in their sockets, so that a plug in its socket stays there.
   #move(name, { from, to, shifting }, progress) {
     const piece = this.#pieces.get(name),
-      plug = this.#interfaces.get(name),
-      computer = this.#computer
+      plug = this.#interfaces.get(name)
 
     standBetween(from, to, progress)
     plug?.layTrail()
 
     if (shifting) {
       const laid = piece.leads.filter(lead => lead.joined != null),
-        joining = computer.leads.filter(lead => lead.joined == piece)
+        joining = this.#leads.filter(lead => lead.joined == piece)
 
       for (const lead of [...laid, ...joining]) {
         lead.place(lead.joined)
@@ -549,19 +553,31 @@ export default class SetUp {
     return stanceOf(piece, parts)
   }
 
-  // Each plug joining the computer to a piece standing, with that piece's
-  // name: the plugs a piece carries, its leads and a drive's interface, onto
-  // the computer, and then the computer's leads into whichever standing piece
-  // each is laid in, which lie over the others and so are moved after them.
+  // Each plug joining what stands on the desk, with the names of the standing
+  // pieces it joins: the plugs a piece carries, its leads and a drive's
+  // interface, with that piece, and with the piece a lead of it is laid in,
+  // as a modulator's into a television; and then the computer's leads with
+  // whichever standing piece each is laid in, which lie over the others and so
+  // are moved after them.
   #joints() {
     const joints = new Map(),
       { leads } = this.#computer
 
     for (const name of this.#standing) {
-      const carried = this.#carriedBy(name)
+      const carried = this.#carriedBy(name),
+        piece = this.#pieces.get(name)
 
       for (const plug of carried) {
-        joints.set(plug, name)
+        joints.set(plug, [name])
+      }
+
+      for (const lead of piece.leads) {
+        const into = this.#nameOf(lead.joined),
+          between = this.#standing.has(into)
+
+        if (between) {
+          joints.set(lead.plug, [name, into])
+        }
       }
     }
 
@@ -570,11 +586,28 @@ export default class SetUp {
         standing = this.#standing.has(name)
 
       if (standing) {
-        joints.set(lead.plug, name)
+        joints.set(lead.plug, [name])
       }
     }
 
     return joints
+  }
+
+  // Every lead on the desk: the computer's and every piece's.
+  get #leads() {
+    const models = [this.#computer, ...this.#pieces.values()]
+
+    return models.flatMap(model => model.leads)
+  }
+
+  // The modulator a computer with no aerial output of its own stands with
+  // before a television, among the pieces chosen, or nothing.
+  #fedThrough(chosen) {
+    const { modulator } = this.#offered,
+      televised = chosen.some(name => PIECES[name].kind == "television"),
+      fed = televised && modulator != null
+
+    return fed ? [modulator] : []
   }
 
   // The name a piece was offered by, or nothing for what is not one.
@@ -592,8 +625,8 @@ export default class SetUp {
 
     let pulling = 0
 
-    for (const [plug, name] of this.#joints()) {
-      const parting = going.includes(name),
+    for (const [plug, names] of this.#joints()) {
+      const parting = names.some(name => going.includes(name)),
         pulled = parting && !plug.loose && !reduced
 
       if (parting) {
@@ -611,15 +644,15 @@ export default class SetUp {
     return pulling
   }
 
-  // Every plug joining the computer to a piece standing finds its socket
-  // where the arrangement stood it, and one lying loose goes in once its piece
-  // stands still. Where motion is reduced no hand moves it, and whatever the
-  // hand was doing stops.
+  // Every plug joining what stands finds its socket where the arrangement
+  // stood it, and one lying loose goes in once every piece it joins stands
+  // still. Where motion is reduced no hand moves it, and whatever the hand was
+  // doing stops.
   #findSockets() {
     const reduced = REDUCED_MOTION.matches
 
-    for (const [plug, name] of this.#joints()) {
-      const piece = this.#pieces.get(name)
+    for (const [plug, names] of this.#joints()) {
+      const pieces = names.map(name => this.#pieces.get(name))
 
       if (reduced) {
         this.#motions.delete(plug.part)
@@ -630,7 +663,7 @@ export default class SetUp {
       const { loose } = plug
 
       if (loose) {
-        this.#awaiting.set(plug, piece)
+        this.#awaiting.set(plug, pieces)
       } else {
         this.#awaiting.delete(plug)
       }
@@ -657,8 +690,8 @@ export default class SetUp {
   // How far to its side a piece must stand from the reach given, lifted, to be
   // wholly beyond the canvas the stage is framed on.
   #offstageOf(name, reach, { frame, canvas }) {
-    const display = this.#offered.displays.includes(name),
-      side = display ? -1 : 1,
+    const fromTheLeft = FROM_THE_LEFT.includes(PIECES[name].kind),
+      side = fromTheLeft ? -1 : 1,
       pose = this.#poseFor(frame.width / frame.height),
       eye = this.#eye,
       offset = new Vector3(0, LIFT, 0)
@@ -717,7 +750,8 @@ export default class SetUp {
       whole = new Box3()
 
     for (const display of displays) {
-      const pieces = piecesBy([display, ...beside, ...alongside], this.#pieces)
+      const fed = this.#fedThrough([display]),
+        pieces = piecesBy([display, ...fed, ...beside, ...alongside], this.#pieces)
 
       arrange(this.#computer, pieces)
 
