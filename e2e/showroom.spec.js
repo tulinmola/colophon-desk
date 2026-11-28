@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test"
 import { SLOW_WAIT } from "./desk_scene.js"
 
-const BARE = ".showroom > canvas { visibility: hidden; }"
+const BARE = ".showroom > canvas { visibility: hidden; }",
+  CANVAS_ONLY = ".showroom > :not(canvas) { visibility: hidden; }"
 
 // Where frames are slow a journey there and back takes most of the default
 // half minute, before anything is looked at.
@@ -51,7 +52,7 @@ const STILL_PICTURES = 3
 
 // The whole canvas, with nothing of the page over it.
 function canvasOnly(page) {
-  return page.screenshot({ style: ".showroom > :not(canvas) { visibility: hidden; }" })
+  return page.screenshot({ style: CANVAS_ONLY })
 }
 
 async function stillPicture(take) {
@@ -94,7 +95,7 @@ test("the line-up draws every computer in a frame of its own", async function ({
   const items = page.locator(".line-up li[data-computer]"),
     names = await items.locator(".name").allTextContents()
 
-  expect(names).toEqual(["ZX Spectrum 48K", "CPC 464", "CPC 664", "CPC 6128"])
+  expect(names).toEqual(["ZX Spectrum 48K", "CPC 464", "CPC 664", "CPC 6128", "ZX Spectrum +2"])
   await expectDrawnInEvery(page, items)
 })
 
@@ -278,31 +279,55 @@ test("a piece taken away from the leads joining it troubles nothing", async func
   expect(errors).toEqual([])
 })
 
+// What a hand carries, by the computer it is set up with and what is chosen
+// there.
+const CARRIED = [
+  { computer: "cpc6128", choose: each => each.getByRole("radio", { name: /GT65/u }).check() },
+  { computer: "cpc464", choose: each => each.getByRole("checkbox", { name: /DDI-1/u }).check() },
+  {
+    computer: "cpc664",
+    choose: each => each.getByRole("checkbox", { name: /CRC-1001/u }).check()
+  },
+  {
+    computer: "spectrum48",
+    choose: async function (each) {
+      const recorder = each.getByRole("checkbox", { name: /CRC-1001/u })
+
+      await recorder.uncheck()
+      await recorder.check()
+    }
+  },
+  {
+    computer: "spectrumplus2",
+    choose: each => each.getByRole("checkbox", { name: /SJS1/u }).check()
+  },
+  {
+    computer: "spectrumplus2",
+    choose: each => each.getByRole("radio", { name: /French/u }).check()
+  },
+  { computer: "cpc6128", choose: each => each.getByRole("radio", { name: /KV-1400/u }).check() },
+  {
+    computer: "cpc464",
+    choose: async function (each) {
+      await each.getByRole("radio", { name: /KV-1400/u }).check()
+      await each.getByRole("checkbox", { name: /DDI-1/u }).check()
+    }
+  }
+]
+
 test("what a hand carries into its socket ends where it stands at once for a reader who would see less motion", async function ({
   page,
   context
 }) {
+  const allowed = SLOW_WAIT.timeout * CARRIED.length
+
+  test.setTimeout(allowed)
+
   const quiet = await context.newPage()
 
   await quiet.emulateMedia({ reducedMotion: "reduce" })
 
-  for (const { computer, choose } of [
-    { computer: "cpc6128", choose: each => each.getByRole("radio", { name: /GT65/u }).check() },
-    { computer: "cpc464", choose: each => each.getByRole("checkbox", { name: /DDI-1/u }).check() },
-    {
-      computer: "cpc664",
-      choose: each => each.getByRole("checkbox", { name: /CRC-1001/u }).check()
-    },
-    {
-      computer: "spectrum48",
-      choose: async function (each) {
-        const recorder = each.getByRole("checkbox", { name: /CRC-1001/u })
-
-        await recorder.uncheck()
-        await recorder.check()
-      }
-    }
-  ]) {
+  for (const { computer, choose } of CARRIED) {
     for (const each of [page, quiet]) {
       await each.goto(`/?computer=${computer}`)
       await arrived(each)
@@ -427,6 +452,95 @@ test("a piece chosen comes in from beyond the edge of the screen, on either side
   expect(errors).toEqual([])
 })
 
+// One half of the whole canvas, with nothing of the page over it.
+function canvasHalf(page, side) {
+  const { width, height } = page.viewportSize(),
+    half = width / 2,
+    left = side == "left" ? 0 : half,
+    clip = { x: left, y: 0, width: half, height }
+
+  return page.screenshot({ clip, style: CANVAS_ONLY })
+}
+
+// How often the canvas is looked at while a piece comes on, and for how long,
+// in milliseconds: past the whole of its journey.
+const LOOKING_EVERY = 50,
+  LOOKING_FOR = 800
+
+test("a joystick comes in from the left, where it stands, and never crosses the right", async function ({
+  page
+}) {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.clock.install()
+  await page.goto("/?computer=spectrumplus2")
+  await arrived(page)
+
+  const leftBefore = await stillPicture(() => canvasHalf(page, "left")),
+    rightBefore = await canvasHalf(page, "right"),
+    now = await page.evaluate(() => Date.now()),
+    rightOnTheWay = []
+
+  await page.clock.pauseAt(now + 1000)
+  await page.getByRole("checkbox", { name: /SJS1/u }).check()
+
+  for (let looked = 0; looked < LOOKING_FOR; looked += LOOKING_EVERY) {
+    await page.clock.runFor(LOOKING_EVERY)
+
+    const right = await canvasHalf(page, "right")
+
+    rightOnTheWay.push(right)
+  }
+
+  await page.clock.resume()
+
+  const leftAfter = await stillPicture(() => canvasHalf(page, "left")),
+    came = !leftAfter.equals(leftBefore),
+    rightUntouched = rightOnTheWay.every(right => right.equals(rightBefore))
+
+  expect(came).toBe(true)
+  expect(rightUntouched).toBe(true)
+})
+
+// How long a change of display takes to bring what comes, in milliseconds,
+// once what goes has been pulled out and gone.
+const SWAPPING_FOR = 2000
+
+test("a computer with no aerial output of its own stands before a television with its modulator, which comes from the right, and a version whose modulator gave Péritel is not offered one", async function ({
+  page
+}) {
+  const allowed = SLOW_WAIT.timeout * 4
+
+  test.setTimeout(allowed)
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.clock.install()
+  await page.goto("/?computer=cpc6128")
+  await arrived(page)
+
+  const rightBefore = await stillPicture(() => canvasHalf(page, "right")),
+    now = await page.evaluate(() => Date.now()),
+    rightOnTheWay = []
+
+  await page.clock.pauseAt(now + 1000)
+  await page.getByRole("radio", { name: /KV-1400/u }).check()
+
+  for (let looked = 0; looked < SWAPPING_FOR; looked += LOOKING_EVERY) {
+    await page.clock.runFor(LOOKING_EVERY)
+
+    const right = await canvasHalf(page, "right")
+
+    rightOnTheWay.push(right)
+  }
+
+  await page.clock.resume()
+
+  const crossed = rightOnTheWay.some(right => !right.equals(rightBefore))
+
+  expect(crossed).toBe(true)
+  await page.getByRole("radio", { name: /French/u }).check()
+  await expect(page.getByRole("radio", { name: /KV-1400/u })).toHaveCount(0)
+  await expect(page.getByRole("radio", { name: /CTM644/u })).toBeChecked()
+})
+
 test("a computer sold in several languages offers each, and one sold in one offers none", async function ({
   page
 }) {
@@ -483,6 +597,42 @@ test("a language chosen letters the computer anew, and names it", async function
   expect(restored).toBe(true)
 })
 
+test("a version that could not stand before the display standing is offered only those it could, the first of them comes, and it stays where the next version could stand before it", async function ({
+  page,
+  browser
+}) {
+  const frenchReading = await browser.newContext({ locale: "fr-FR" }),
+    french = await frenchReading.newPage(),
+    television = page.getByRole("radio", { name: /KV-1400/u }),
+    monitor = page.getByRole("radio", { name: /CM8833/u })
+
+  await page.goto("/?computer=spectrumplus2")
+  await arrived(page)
+  await expect(television).toBeChecked()
+  await expect(monitor).not.toBeChecked()
+  await french.goto("/?computer=spectrumplus2")
+  await arrived(french)
+  await expect(french.getByRole("radio", { name: /CM8833/u })).toBeChecked()
+  await expect(french.getByRole("radio", { name: /KV-1400/u })).toHaveCount(0)
+
+  const setUpInFrench = await stillStage(french)
+
+  await page.getByRole("radio", { name: /French/u }).check()
+  await expect(monitor).toBeChecked()
+  await expect(television).toHaveCount(0)
+  await expect(page.locator(".panel p")).toHaveText("with the CM8833 colour monitor")
+
+  const changedToFrench = await stillStage(page),
+    came = changedToFrench.equals(setUpInFrench)
+
+  expect(came).toBe(true)
+  await page.getByRole("radio", { name: /English/u }).check()
+  await expect(monitor).toBeChecked()
+  await expect(television).not.toBeChecked()
+  await expect(page.locator(".panel p")).toHaveText("with the CM8833 colour monitor")
+  await frenchReading.close()
+})
+
 test.describe("for a reader of Spanish", function () {
   test.use({ locale: "es-ES" })
 
@@ -508,6 +658,20 @@ test("switching on asks the desk for what was chosen", async function ({ page })
   await expect(page).toHaveURL(
     /desk\.html\?computer=cpc464&language=en&monitor=ctm644&drive=ddi1$/u
   )
+
+  for (const { display, asked } of [
+    {
+      display: /KV-1400/u,
+      asked: /desk\.html\?computer=spectrumplus2&language=en&television=kv1400$/u
+    },
+    { display: /CM8833/u, asked: /desk\.html\?computer=spectrumplus2&language=en&monitor=cm8833$/u }
+  ]) {
+    await page.goto("/?computer=spectrumplus2")
+    await arrived(page)
+    await page.getByRole("radio", { name: display }).check()
+    await page.getByRole("button", { name: "Switch on" }).click()
+    await expect(page).toHaveURL(asked)
+  }
 })
 
 test("on a narrow screen the desk stands above its choices", async function ({ page }) {
