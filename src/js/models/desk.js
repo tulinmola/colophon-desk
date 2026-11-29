@@ -20,8 +20,8 @@ const GAP = 30,
 const LAMP_GLOW = 1
 
 // The computers the desk runs, each with the displays whose glass it draws the
-// picture on: the CTM644's colour mask is the only glass drawn yet.
-const RUNNING = { cpc6128: ["ctm644"] }
+// picture on.
+const RUNNING = { cpc6128: ["ctm644", "gt65"] }
 
 // The desk switched on: the computer running, its picture on the glass, its
 // sound heard, and a disc lying before the drive, all seen by a camera the

@@ -130,14 +130,17 @@ export default class Model extends Group {
     }
   }
 
-  showPicture({ node, lines }) {
+  // A screen names the pins it reads, and the machine's picture is fed to it
+  // on those.
+  showPicture(picture) {
     let screen = null
 
     this.traverse(function (part) {
-      const lit = Object.hasOwn(part.userData, "screen")
+      const pins = part.userData.screen,
+        lit = pins != null
 
       if (lit) {
-        screen = new ScreenMaterial(part.geometry, node, lines)
+        screen = new ScreenMaterial(part.geometry, picture, pins)
         part.material = screen
       }
     })

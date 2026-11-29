@@ -123,7 +123,7 @@ test("a display the desk does not run the computer with is refused", async funct
   await page.route("**/desk.html", async function (route) {
     const response = await route.fetch(),
       markup = await response.text(),
-      body = markup.replace('monitor="ctm644"', 'monitor="gt65"')
+      body = markup.replace('monitor="ctm644"', 'monitor="cm8833"')
 
     return route.fulfill({ response, body })
   })
@@ -131,7 +131,7 @@ test("a display the desk does not run the computer with is refused", async funct
 
   await expect
     .poll(() => errors, SLOW_WAIT)
-    .toContain("The desk does not run the cpc6128 with the gt65")
+    .toContain("The desk does not run the cpc6128 with the cm8833")
   await expect(page.locator("colophon-desk-controls")).toHaveCount(0)
 })
 

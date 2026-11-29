@@ -15,6 +15,34 @@ const TOP_CODE = 26,
   BOTTOM_CODE = 4,
   ROUNDING = 3
 
+// The firmware's 27 colours by their numbers, as the INKR codes the Gate Array
+// takes for them [C], "The Gate Array" (Grim), INKR color-codes:
+// http://web.archive.org/web/20260710174425id_/https://www.grimware.org/doku.php/documentations/devices/gatearray
+const FIRMWARE_COLOURS = [
+    0x14, 0x04, 0x15, 0x1c, 0x18, 0x1d, 0x0c, 0x05, 0x0d, 0x16, 0x06, 0x17, 0x1e, 0x00, 0x1f, 0x0e,
+    0x07, 0x0f, 0x12, 0x02, 0x13, 0x1a, 0x19, 0x1b, 0x0a, 0x03, 0x0b
+  ],
+  [BLACK, BLUE] = FIRMWARE_COLOURS
+
+function readPicture(page, frames, screen) {
+  return page.evaluate(
+    async function ([url, laid, reading]) {
+      const { default: read } = await import(url)
+
+      return read(laid, reading)
+    },
+    [`/@fs${PROBE}`, frames, screen]
+  )
+}
+
+// The light an eight-bit sRGB channel stands for.
+function lightOf(encoded) {
+  const fraction = encoded / 255,
+    toe = fraction <= 0.04045
+
+  return toe ? fraction / 12.92 : ((fraction + 0.055) / 1.055) ** 2.4
+}
+
 function fetchImage(page, name) {
   return page.evaluate(
     async function ([url, image]) {
@@ -65,14 +93,7 @@ test("a colour code reaches the glass as the Gate Array's own colour, top at the
 }) {
   await blank(page)
 
-  const lit = await page.evaluate(
-    async function ([url, codes]) {
-      const { default: readPicture } = await import(url)
-
-      return readPicture(...codes)
-    },
-    [`/@fs${PROBE}`, [TOP_CODE, BOTTOM_CODE]]
-  )
+  const [lit] = await readPicture(page, [[TOP_CODE, BOTTOM_CODE]])
 
   expect(lit.wantTop).not.toEqual(lit.wantBottom)
 
@@ -80,6 +101,70 @@ test("a colour code reaches the glass as the Gate Array's own colour, top at the
     expect(Math.abs(lit.top[channel] - lit.wantTop[channel])).toBeLessThanOrEqual(ROUNDING)
     expect(Math.abs(lit.bottom[channel] - lit.wantBottom[channel])).toBeLessThanOrEqual(ROUNDING)
   }
+})
+
+test("a green screen shows the firmware's colours as greens rising with their numbers, and no red", async function ({
+  page
+}) {
+  await blank(page)
+
+  const frames = FIRMWARE_COLOURS.map(code => [code, code]),
+    reads = await readPicture(page, frames, { pins: "LUM" }),
+    greens = reads.map(read => read.top[1])
+
+  for (let number = 1; number < greens.length; number++) {
+    expect(greens[number]).toBeGreaterThan(greens[number - 1])
+  }
+
+  for (const { top } of reads) {
+    const [red] = top
+
+    expect(red).toBe(0)
+  }
+})
+
+test("a green screen driven past its full light keeps its phosphor's hue", async function ({
+  page
+}) {
+  await blank(page)
+
+  const white = FIRMWARE_COLOURS.at(-1),
+    frames = [[white, white]],
+    hues = []
+
+  for (const settings of [{}, { brightness: 0.4, contrast: 1.2 }]) {
+    const [read] = await readPicture(page, frames, { pins: "LUM", settings }),
+      [, green, blue] = read.top.map(lightOf)
+
+    hues.push(blue / green)
+  }
+
+  const [resting, overdriven] = hues
+
+  expect(overdriven).toBeCloseTo(resting, 1)
+})
+
+test("turning a green screen's brightness up parts the paper from black, as a black point set before the tube's curve does", async function ({
+  page
+}) {
+  await blank(page)
+
+  const frames = [[BLUE, BLACK]],
+    parted = []
+
+  for (const brightness of [0, 0.25]) {
+    const settings = { brightness },
+      [read] = await readPicture(page, frames, { pins: "LUM", settings }),
+      paper = lightOf(read.top[1]),
+      black = lightOf(read.bottom[1])
+
+    parted.push({ black, apart: paper - black })
+  }
+
+  const [low, high] = parted
+
+  expect(high.black).toBeGreaterThan(low.black)
+  expect(high.apart).toBeGreaterThan(low.apart * 2)
 })
 
 // The 6128's SOUND 1,142 turns channel A over every 1,136 microseconds, a whole

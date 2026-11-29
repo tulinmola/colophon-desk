@@ -16,8 +16,8 @@ import { texture } from "three/tsl"
 // CPC_FRAMEBUFFER_WIDTH and CPC_FRAMEBUFFER_HEIGHT in the emulator's src/cpc.h, which the probe cannot ask for because it stands without the module.
 const RASTER = { columns: 1024, rows: 312 }
 
-// The plane carries that raster at the shape the beam sweeps, not the CTM644's aperture: the probe exercises the shader's arithmetic, not the tube.
-export default async function createScreen(options = {}) {
+// The plane carries that raster at the shape the beam sweeps, not the CTM644's aperture: the probe exercises the shader's arithmetic, not the tube. Its picture is framed in light already, so what a tube would feed it is never laid.
+export default async function createScreen(options = {}, pins = "RGB") {
   const renderer = new WebGPURenderer(options),
     data = new Uint8Array(RASTER.columns * RASTER.rows * 4),
     picture = new DataTexture(data, RASTER.columns, RASTER.rows),
@@ -39,7 +39,8 @@ export default async function createScreen(options = {}) {
   camera.up.set(0, 0, -1)
 
   const node = texture(picture),
-    material = new ScreenMaterial(geometry, node, RASTER.rows),
+    framed = { node, lines: RASTER.rows, feed() {} },
+    material = new ScreenMaterial(geometry, framed, pins),
     settings = material.settings,
     screen = new Mesh(geometry, material)
 

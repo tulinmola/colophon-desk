@@ -87,12 +87,14 @@ const GLASS_APEX = GLASS_SETBACK - sagitta(OPENING_WIDTH / 2)
 // Behind the walls the bore runs on to the glass, which falls about 30 behind the face at the opening's corners.
 const BORE_DEPTH = 20
 
-// The picture is the whole beam path the machine draws, 1024 samples by 312 lines [A], CPC_FRAMEBUFFER_WIDTH and CPC_FRAMEBUFFER_HEIGHT in the emulator's src/cpc.h. At power-on its paper stands at samples 272 to 911 and lines 70 to 269, read on the desk's own module from the start-up text, whose "Ready" stands in the paper's first column [E].
-// A running Schneider GT64, photographed nearly square-on, shows 44.2 µs across its opening's middle, the paper 2.1 µs in from either side, and 257 lines down it, the paper 51 lines from the top [E]: https://www.kleinanzeigen.de/s-anzeige/schneider-cpc464-mit-gruenmonitor/3557591301-228-9501. At 16 samples a µs the opening shows samples 238 to 944 and lines 19 to 275, which sets the scale both ways and stands the picture as low in the glass as that unit's neck magnets left it; the service manual centres the raster by those magnets, not by a figure [A], p17.
-// The camera stood a little above that glass, so the lines are the less certain; a running Schneider GT65 shows 269 down its opening, 49 above the paper [E]: oldcrap.org, above.
+// The picture is the whole beam path the machine draws, 1024 samples by 312 lines [A], CPC_FRAMEBUFFER_WIDTH and CPC_FRAMEBUFFER_HEIGHT in the emulator's src/cpc.h. At power-on its paper stands at samples 272 to 911 and lines 70 to 269, read on the desk's own module from the start-up text, whose "Ready" stands in the paper's first column [E]. The beam sweeps 286 of those lines, from line 24, everything else being sync and blanking [E], measured on the emulator's own `--full-raster` capture, as ctm644.js gives it.
+// A running Schneider GT64, photographed nearly square-on, shows 44.2 µs across its opening's middle, the paper 2.1 µs in from either side, and 257 lines down it [E]: https://www.kleinanzeigen.de/s-anzeige/schneider-cpc464-mit-gruenmonitor/3557591301-228-9501. At 16 samples a µs that is 707 samples across, and with the 257 lines it sets the scale both ways. The camera stood a little above that glass, so the lines are the less certain; a running Schneider GT65 shows 269 down its opening [E]: oldcrap.org, above.
+// Amstrad centres the picture with the border lit: "Program Border - 26", then "Adjust the magnet on the back of the neck to centre the border" [A], GT64 alignment instructions, CPC464/CTM640/GT64 Service Manual p17, and the GT65's in the same words, CPC6128/CTM644/GT65 Service Manual p21. The sweep's 286 lines run past the opening's 257, so the border's outer edges are hidden and only its width about the paper can be made even: the opening is taken centred on the paper both ways, which is one reading of that instruction, and the GT64's even margins across bear it out [E].
+// Both running units photographed stand their paper lower than that, as their own magnets left them: that GT64 51 lines below the opening's top and 6 above its bottom, and that GT65 49 and 20 [E].
 const RASTER = { columns: 1024, rows: 312 },
-  SHOWN = { left: 238, columns: 707, top: 19, rows: 257 },
-  SHOWN_MIDDLE = [SHOWN.left + SHOWN.columns / 2, SHOWN.top + SHOWN.rows / 2],
+  PAPER = { left: 272, columns: 640, top: 70, rows: 200 },
+  SHOWN = { columns: 707, rows: 257 },
+  SHOWN_MIDDLE = [PAPER.left + PAPER.columns / 2, PAPER.top + PAPER.rows / 2],
   SAMPLE = OPENING_WIDTH / SHOWN.columns,
   LINE = OPENING_HEIGHT / SHOWN.rows
 

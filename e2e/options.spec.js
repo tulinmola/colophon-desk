@@ -1,3 +1,4 @@
+import { SLOW_WAIT, scene, settled, stand } from "./desk_scene.js"
 import { expect, test } from "@playwright/test"
 
 test("the options turn the tube and put it back", async function ({ page }) {
@@ -70,4 +71,40 @@ test("the options turn the tube and put it back", async function ({ page }) {
   await expect(glow).toHaveValue(initialGlow)
 
   expect(errors).toEqual([])
+})
+
+test("a colour screen offers a mask and no brightness to turn, and a green one the reverse, whose brightness turns its glass", async function ({
+  page
+}) {
+  const controls = page.locator("colophon-options"),
+    mask = controls.locator('[name="phosphorPitch"], [name="slotPitch"]'),
+    knobs = controls.locator('[name="brightness"], [name="contrast"]')
+
+  await stand(page)
+  await expect(mask).toHaveCount(2)
+  await expect(knobs).toHaveCount(0)
+
+  await page.route("**/desk.html", async function (route) {
+    const response = await route.fetch(),
+      markup = await response.text(),
+      body = markup.replace('monitor="ctm644"', 'monitor="gt65"')
+
+    return route.fulfill({ response, body })
+  })
+  await stand(page)
+  await expect(mask).toHaveCount(0)
+  await expect(knobs).toHaveCount(2)
+
+  const quiet = await settled(page)
+
+  await controls.getByRole("button", { name: "Options" }).click()
+  await controls.locator('[name="brightness"]').fill("0.3")
+
+  await expect
+    .poll(async function () {
+      const turned = await scene(page)
+
+      return turned.equals(quiet)
+    }, SLOW_WAIT)
+    .toBe(false)
 })

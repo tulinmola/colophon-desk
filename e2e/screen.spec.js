@@ -3,18 +3,21 @@ import { resolve } from "node:path"
 
 const PROBE = resolve(import.meta.dirname, "../perf/screen_probe.js")
 
-async function prepare(page) {
+async function prepare(page, pins = "RGB") {
   const fixture = `/@fs${PROBE}`
 
   await page.route("**/screen-test", function (route) {
     return route.fulfill({ contentType: "text/html", body: "<!doctype html><html></html>" })
   })
   await page.goto("/screen-test")
-  await page.evaluate(async function (url) {
-    const { default: createScreen } = await import(url)
+  await page.evaluate(
+    async function ([url, pinsRead]) {
+      const { default: createScreen } = await import(url)
 
-    window.screenTest = await createScreen()
-  }, fixture)
+      window.screenTest = await createScreen({}, pinsRead)
+    },
+    [fixture, pins]
+  )
 }
 
 test("a full-screen colour draws once and lights only its own channel", async function ({ page }) {
@@ -282,4 +285,41 @@ test("picture glow crosses a source edge while distant black stays black", async
   expect(result.sums.far).toBe(0)
   expect(result.means[0]).toBe(0)
   expect(result.means[2]).toBe(0)
+})
+
+test("a green screen draws its lines with no mask across them", async function ({ page }) {
+  await prepare(page, "LUM")
+
+  const pixels = await page.evaluate(async function () {
+      const screen = window.screenTest,
+        close = await screen.render(0.03)
+
+      screen.dispose()
+
+      return close.pixels
+    }),
+    spreads = [],
+    middleColumn = []
+
+  for (let row = 0; row < 64; row++) {
+    const greens = []
+
+    for (let column = 0; column < 64; column++) {
+      const green = (row * 64 + column) * 4 + 1
+
+      greens.push(pixels[green])
+    }
+
+    const brightest = Math.max(...greens),
+      darkest = Math.min(...greens)
+
+    spreads.push(brightest - darkest)
+    middleColumn.push(greens[32])
+  }
+
+  const acrossMost = Math.max(...spreads),
+    downMost = Math.max(...middleColumn) - Math.min(...middleColumn)
+
+  expect(acrossMost).toBeLessThanOrEqual(1)
+  expect(downMost).toBeGreaterThan(50)
 })

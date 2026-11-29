@@ -718,10 +718,10 @@ test("a desk that does not run here cannot be switched on, and says why", async 
   await page.goto("/?computer=cpc6128")
   await arrived(page)
   await expect(switchOn).toBeEnabled()
-  await page.getByRole("radio", { name: /GT65/u }).check()
+  await page.getByRole("radio", { name: /KV-1400/u }).check()
   await expect(switchOn).toBeDisabled()
   await expect(switchOn).toHaveAccessibleDescription(
-    "The CPC 6128 does not run here with the GT65 yet."
+    "The CPC 6128 does not run here with the KV-1400 yet."
   )
 })
 

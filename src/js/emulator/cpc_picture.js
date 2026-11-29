@@ -6,8 +6,7 @@ import {
   NearestFilter,
   RedFormat,
   SRGBColorSpace,
-  UnsignedByteType,
-  Vector3
+  UnsignedByteType
 } from "three/webgpu"
 import { rtt, texture, uniformArray, uv, vec3 } from "three/tsl"
 
@@ -17,13 +16,35 @@ const COLOUR_CODES = 32
 
 const CHANNEL_MAX = 0xff
 
+// The 6128 mixes R, G and B into the MONITOR socket's pin 6, LUM, through R131 3.3K, R132 1K and R133 10K taken at the Gate Array's pins, into the follower Q102 [A], CPC6128 Service Manual p17: https://archive.org/details/amstrad-cpc-6128-micro-computer-ctm-644-color-monitor-gt-65-green-monitor-service-manual
+// gate_array_rgb holds those pins' levels as measured on a 40010 with a monitor plugged in [D], "The Gate Array" (Grim), Appendix I: http://web.archive.org/web/20260710174425id_/https://www.grimware.org/doku.php/documentations/devices/gatearray. They are linear in volts, so LUM is their mean weighted by each resistor's conductance [E]; the sync resistor and the follower's load move it by an offset and a scale alone, which the monitor's own knobs take up.
+const LUM_CONDUCTANCES = [1 / 3.3, 1 / 1, 1 / 10],
+  LUM_TOTAL = LUM_CONDUCTANCES[0] + LUM_CONDUCTANCES[1] + LUM_CONDUCTANCES[2]
+
+// What the pins a screen reads carry for one code, from R, G and B as shares
+// of the Gate Array's full output.
+const SIGNALS = {
+  RGB: levels => levels,
+  LUM: function (levels) {
+    let weighted = 0
+
+    for (const [pin, level] of levels.entries()) {
+      weighted += level * LUM_CONDUCTANCES[pin]
+    }
+
+    return weighted / LUM_TOTAL
+  }
+}
+
 // A palette position means nothing between one entry and the next, so the
-// codes become colour before anything filters, mips or blurs them.
+// codes become light before anything filters, mips or blurs them.
 export default class CpcPicture {
   node
   lines
 
   #indices
+  #palette
+  #rgb
 
   constructor(framebuffer, { columns, rows, rgb, anisotropy }) {
     const indices = new DataTexture(framebuffer, columns, rows, RedFormat, UnsignedByteType)
@@ -33,27 +54,8 @@ export default class CpcPicture {
     indices.generateMipmaps = false
     indices.needsUpdate = true
 
-    const colours = []
-
-    for (let code = 0; code < COLOUR_CODES; code++) {
-      const packed = rgb(code),
-        red = (packed >> 16) & CHANNEL_MAX,
-        green = (packed >> 8) & CHANNEL_MAX,
-        blue = packed & CHANNEL_MAX,
-        // gate_array_rgb tabulates what a monitor displays, and the tube's
-        // arithmetic averages light, so each entry crosses to linear here.
-        measured = new Color().setRGB(
-          red / CHANNEL_MAX,
-          green / CHANNEL_MAX,
-          blue / CHANNEL_MAX,
-          SRGBColorSpace
-        ),
-        light = new Vector3(measured.r, measured.g, measured.b)
-
-      colours.push(light)
-    }
-
-    const palette = uniformArray(colours, "vec3"),
+    const colours = Array.from({ length: COLOUR_CODES }, () => new Color()),
+      palette = uniformArray(colours, "color"),
       sample = texture(indices, uv()),
       // A byte read from an R8 texture arrives as a fraction of 255, and the
       // code is what it was before that division.
@@ -61,8 +63,8 @@ export default class CpcPicture {
       entry = palette.element(code),
       converted = vec3(entry)
 
-    // Nothing here changes but the bytes, so the pass is run when they move
-    // rather than on every frame the page draws.
+    // Nothing here changes but the bytes and the light a screen makes of them,
+    // so the pass is run when either moves rather than on every frame drawn.
     const node = rtt(converted, columns, rows, {
       type: UnsignedByteType,
       colorSpace: SRGBColorSpace,
@@ -74,8 +76,27 @@ export default class CpcPicture {
     })
 
     this.#indices = indices
+    this.#palette = colours
+    this.#rgb = rgb
     this.node = node
     this.lines = rows
+  }
+
+  // A screen reads R, G and B or LUM alone, and its tube makes light of what
+  // they carry: each code is laid through that light, as linear light.
+  feed(pins, light) {
+    const signalOf = SIGNALS[pins]
+
+    for (const [code, colour] of this.#palette.entries()) {
+      const packed = this.#rgb(code),
+        channels = [packed >> 16, packed >> 8, packed],
+        levels = channels.map(channel => (channel & CHANNEL_MAX) / CHANNEL_MAX),
+        signal = signalOf(levels),
+        lit = light(signal)
+
+      colour.copy(lit)
+    }
+
     this.refresh()
   }
 
