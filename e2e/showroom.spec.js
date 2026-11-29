@@ -620,7 +620,7 @@ test("a version that could not stand before the display standing is offered only
   await page.getByRole("radio", { name: /French/u }).check()
   await expect(monitor).toBeChecked()
   await expect(television).toHaveCount(0)
-  await expect(page.locator(".panel p")).toHaveText("with the CM8833 colour monitor")
+  await expect(page.locator(".panel > p")).toHaveText("with the CM8833 colour monitor")
 
   const changedToFrench = await stillStage(page),
     came = changedToFrench.equals(setUpInFrench)
@@ -629,7 +629,7 @@ test("a version that could not stand before the display standing is offered only
   await page.getByRole("radio", { name: /English/u }).check()
   await expect(monitor).toBeChecked()
   await expect(television).not.toBeChecked()
-  await expect(page.locator(".panel p")).toHaveText("with the CM8833 colour monitor")
+  await expect(page.locator(".panel > p")).toHaveText("with the CM8833 colour monitor")
   await frenchReading.close()
 })
 
