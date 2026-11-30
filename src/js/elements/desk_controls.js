@@ -20,7 +20,7 @@ const DESK_ICON = html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
     <path d="M4.5 14h15l2.5 8H2z" />
     <path d="M8 18h8" />
   </svg>`,
-  MONITOR_ICON = html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+  DISPLAY_ICON = html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
     <rect x="3" y="2" width="18" height="19" rx="2" />
     <rect x="7" y="6" width="10" height="7" rx="1" />
     <path d="M7 17h3M17 17h.01" />
@@ -42,14 +42,10 @@ const CONTROLS = html`<div class="surface"></div>
       </button>
     </li>
     <li>
-      <button type="button" data-view="set" title="The computer and monitor" aria-pressed="false">
-        ${SET_ICON}
-      </button>
+      <button type="button" data-view="set" aria-pressed="false">${SET_ICON}</button>
     </li>
     <li>
-      <button type="button" data-view="monitor" title="The monitor" aria-pressed="false">
-        ${MONITOR_ICON}
-      </button>
+      <button type="button" data-view="display" aria-pressed="false">${DISPLAY_ICON}</button>
     </li>
     <li>
       <button type="button" data-view="drive" title="The disc drive" aria-pressed="false">
@@ -135,6 +131,12 @@ class DeskControlsElement extends Element {
   // The views shown follow the eye wherever the hand takes it, and wherever
   // the controls send it.
   use(desk) {
+    const { displayKind } = desk,
+      set = this.#menu.querySelector("[data-view='set']"),
+      display = this.#menu.querySelector("[data-view='display']")
+
+    set.title = `The computer and ${displayKind}`
+    display.title = `The ${displayKind}`
     this.#desk = desk
     desk.turnFrom(this.#surface, () => this.#showViews())
     this.#soundButton.setAttribute("aria-pressed", String(desk.heard))

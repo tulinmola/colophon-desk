@@ -130,8 +130,8 @@ export default class Model extends Group {
     }
   }
 
-  // A screen names the pins it reads, and the machine's picture is fed to it
-  // on those.
+  // A screen names the pins it reads, or the aerial, and is shown the picture
+  // given it on those: a machine's own, or a receiver's.
   showPicture(picture) {
     let screen = null
 

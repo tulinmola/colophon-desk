@@ -170,7 +170,7 @@ const SCREEN_CORNER = Math.hypot(SCREEN.halfWidth, SCREEN.halfHeight),
   BORE_DEPTH = GLASS_LIP + sagitta(SCREEN_CORNER) + BORE_PAST
 
 // The picture is the whole beam path a +2 draws, 456 samples by 311 lines, its paper at samples 152 to 407 and lines 55 to 246 [A], the emulator's cli/main.c: https://github.com/tulinmola/colophon-emulator/blob/dca421e/cli/main.c
-// How much of it this monitor showed was never measured on one. As on the KV-1400 in tools/models/kv1400.js, the glass is taken to show 320 samples by 256 lines centred on the paper, across the useful screen, which draws the pixels within 3% of the shape PAL gives them. It is a guess.
+// How much of it this monitor showed was never measured on one. The glass is taken to show 320 samples by 256 lines centred on the paper, across the useful screen, which draws the pixels within 3% of the shape PAL gives them. It is a guess.
 const RASTER = { columns: 456, rows: 311 },
   SHOWN = { left: 120, columns: 320, top: 23, rows: 256 },
   SHOWN_MIDDLE = [SHOWN.left + SHOWN.columns / 2, SHOWN.top + SHOWN.rows / 2],

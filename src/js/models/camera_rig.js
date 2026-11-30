@@ -14,7 +14,7 @@ import REDUCED_MOTION from "./reduced_motion"
 // Where the camera stands, how far it may turn and how it travels are presentation choices, not measurements of the machine. Each view looks at its subject from a heading and an elevation in degrees, keeping that share of the frame clear around it, and from no closer than its closest, in metres.
 const DESK_VIEW = { heading: -32, elevation: 16, margin: 0.25 },
   SET_VIEW = { heading: 0, elevation: 14, margin: 0.03 },
-  MONITOR_VIEW = { heading: 0, elevation: 6, margin: 0.12 },
+  DISPLAY_VIEW = { heading: 0, elevation: 6, margin: 0.12 },
   DRIVE_VIEW = { heading: -22, elevation: 34, margin: 0.1, closest: 0.45 },
   POWER_VIEW = { heading: -25, elevation: 55, margin: 0.35, closest: 0.2 }
 
@@ -31,9 +31,10 @@ const GLIDE = 0.92
 const DRIVE_PARTS = ["drive", "drive-lamp", "drive-plate", "eject-button"]
 
 // The 6128 has no switch of its own: it takes its 5V and 12V from the monitor,
-// whose own power button this desk draws but does not yet wire. Until it does,
-// the badge that carries ENC. over the power lamp, and the lamp in its window,
-// are what the reader presses. That is a liberty and not the machine.
+// whose own power button this desk draws but does not yet wire, or from the
+// modulator before a television. Until the button is wired, the badge that
+// carries ENC. over the power lamp, and the lamp in its window, are what the
+// reader presses. That is a liberty and not the machine.
 const POWER_PARTS = ["badge", "power-lamp"]
 
 function cornersOf({ min, max }) {
@@ -105,10 +106,10 @@ export default class CameraRig {
     this.#controls = controls
   }
 
-  // The whole desk is everything standing on it, the monitor among the
+  // The whole desk is everything standing on it, the display among the
   // pieces.
-  use({ computer, monitor, pieces }) {
-    const glass = monitor.getObjectByName("screen"),
+  use({ computer, display, pieces }) {
+    const glass = display.getObjectByName("screen"),
       drive = computer.getObjectByName("drive"),
       leadsTo = this.#leadsTo
 
@@ -118,7 +119,7 @@ export default class CameraRig {
       standing.updateWorldMatrix(true, true)
     }
 
-    const set = new Box3().setFromObject(computer).expandByObject(monitor),
+    const set = new Box3().setFromObject(computer).expandByObject(display),
       whole = set.clone(),
       screen = new Box3().setFromObject(glass),
       driveFace = new Box3().setFromObject(drive)
@@ -130,7 +131,7 @@ export default class CameraRig {
     // The drive runs deep into the machine; only its face, at the front, is framed.
     driveFace.min.z = driveFace.max.z
 
-    monitor.traverse(part => leadsTo.set(part, "monitor"))
+    display.traverse(part => leadsTo.set(part, "display"))
 
     for (const name of DRIVE_PARTS) {
       const part = computer.getObjectByName(name)
@@ -151,11 +152,11 @@ export default class CameraRig {
 
     badge.min.y = badge.max.y
 
-    this.#models = [computer, monitor]
+    this.#models = [computer, display]
     this.#views = new Map([
       ["desk", { subject: whole, ...DESK_VIEW }],
       ["set", { subject: set, ...SET_VIEW }],
-      ["monitor", { subject: screen, ...MONITOR_VIEW }],
+      ["display", { subject: screen, ...DISPLAY_VIEW }],
       ["drive", { subject: driveFace, ...DRIVE_VIEW }],
       ["power", { subject: badge, ...POWER_VIEW }]
     ])

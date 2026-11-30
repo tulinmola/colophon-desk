@@ -8,7 +8,7 @@ import {
   SRGBColorSpace,
   UnsignedByteType
 } from "three/webgpu"
-import { rtt, texture, uniformArray, uv, vec3 } from "three/tsl"
+import { ivec2, rtt, texture, textureLoad, uniformArray, uv, vec3 } from "three/tsl"
 
 // Every value the Gate Array can put on the cable, which is the five bits the
 // INKR command keeps: gate_array_rgb in the emulator's gate_array.c.
@@ -40,8 +40,10 @@ const SIGNALS = {
 // codes become light before anything filters, mips or blurs them.
 export default class CpcPicture {
   node
+  columns
   lines
 
+  #followers = []
   #indices
   #palette
   #rgb
@@ -79,7 +81,31 @@ export default class CpcPicture {
     this.#palette = colours
     this.#rgb = rgb
     this.node = node
+    this.columns = columns
     this.lines = rows
+  }
+
+  // R, G and B on the pins for a code, as shares of the Gate Array's full
+  // output.
+  levelsOf(code) {
+    const packed = this.#rgb(code),
+      channels = [packed >> 16, packed >> 8, packed]
+
+    return channels.map(channel => (channel & CHANNEL_MAX) / CHANNEL_MAX)
+  }
+
+  // The code on one sample of the raster, for a pass that reads the raster
+  // sample by sample rather than through the light a screen makes of it.
+  codeAt(column, row) {
+    const at = ivec2(column, row),
+      sample = textureLoad(this.#indices, at)
+
+    return sample.r.mul(CHANNEL_MAX).add(0.5).floor().toInt()
+  }
+
+  // Whatever is made from the raster is made again each time it moves.
+  passTo(follower) {
+    this.#followers.push(follower)
   }
 
   // A screen reads R, G and B or LUM alone, and its tube makes light of what
@@ -88,9 +114,7 @@ export default class CpcPicture {
     const signalOf = SIGNALS[pins]
 
     for (const [code, colour] of this.#palette.entries()) {
-      const packed = this.#rgb(code),
-        channels = [packed >> 16, packed >> 8, packed],
-        levels = channels.map(channel => (channel & CHANNEL_MAX) / CHANNEL_MAX),
+      const levels = this.levelsOf(code),
         signal = signalOf(levels),
         lit = light(signal)
 
@@ -104,6 +128,10 @@ export default class CpcPicture {
   refresh() {
     this.#indices.needsUpdate = true
     this.node.textureNeedsUpdate = true
+
+    for (const follower of this.#followers) {
+      follower.refresh()
+    }
   }
 
   dispose() {

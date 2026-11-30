@@ -29,6 +29,10 @@ class OptionsElement extends Element {
             Slot row pitch (mm)<output aria-hidden="true"></output>
             <input name="slotPitch" type="range" min="0.4" max="1.2" step="0.01" />
           </label>
+          <label data-optional>
+            Grille pitch (mm)<output aria-hidden="true"></output>
+            <input name="grillePitch" type="range" min="0.3" max="1.2" step="0.01" />
+          </label>
           <label>
             Scanline width (of a line)<output aria-hidden="true"></output>
             <input name="scanlineWidth" type="range" min="0.1" max="0.45" step="0.01" />
@@ -59,6 +63,14 @@ class OptionsElement extends Element {
           <label data-optional>
             Contrast<output aria-hidden="true"></output>
             <input name="contrast" type="range" min="0.2" max="1.2" step="0.01" />
+          </label>
+          <label data-optional>
+            Picture<output aria-hidden="true"></output>
+            <input name="picture" type="range" min="0.2" max="1.5" step="0.01" />
+          </label>
+          <label data-optional>
+            Colour<output aria-hidden="true"></output>
+            <input name="colour" type="range" min="0" max="2" step="0.01" />
           </label>
           <label>
             Picture width<output aria-hidden="true"></output>

@@ -1,5 +1,6 @@
 import { Box2, Color, MeshBasicNodeMaterial, SRGBColorSpace, Vector2, Vector3 } from "three/webgpu"
 import { Fn, If, dFdx, dFdy, float, fwidth, mix, uniform, uv, vec2, vec3 } from "three/tsl"
+import Knob from "./knob"
 
 // Trial slot fill; the CTM644 slot proportions remain unmeasured.
 const SLOT_FILL = 0.8
@@ -264,7 +265,7 @@ function glowLight(picture, at, radius, source) {
 // Its macro photographs show segmented RGB columns [D]: http://cpc.sylvestre.org/technique/technique_gfx8.html
 // Ten green columns there across seven Mode 1 pixels is 1.4 raster samples to a triad, and the sweep is laid 308.0 mm across its 800 swept columns, so 0.385 mm a sample gives the 0.54 below [E].
 // Its tube's curve is not documented, and sRGB's, drawn after the tubes of its day, stands in for it.
-function colourTube({ at, surface }) {
+function colourTube({ at, surface, picture }) {
   const settings = {
       phosphorPitch: uniform(0.54),
       slotPitch: uniform(0.65),
@@ -279,28 +280,9 @@ function colourTube({ at, surface }) {
     return new Color().setRGB(red, green, blue, SRGBColorSpace)
   }
 
-  return { settings, mask: phosphors(physical), maskMean: MASK_MEAN, light }
-}
+  picture.feed("RGB", light)
 
-// A setting the monitor turns before its tube's curve, so the light of every
-// code is worked out again when it moves.
-class Knob {
-  #value
-  #turned
-
-  constructor(value, turned) {
-    this.#value = value
-    this.#turned = turned
-  }
-
-  get value() {
-    return this.#value
-  }
-
-  set value(value) {
-    this.#value = value
-    this.#turned()
-  }
+  return { settings, mask: phosphors(physical), maskMean: MASK_MEAN }
 }
 
 // The 310GNB31's last three characters name its phosphor, which Toshiba's table pairs with P31 [A]: https://frank.pocnet.net/other/Toshiba/Toshiba_CathodeRayTubes(1974).pdf. Philips gives P31 at x 0.265, y 0.550 [A], Data Handbook T16 (1987), survey of screen phosphors: http://bitsavers.trailing-edge.com/components/philips/_dataBooks/1987_T16_Philips_Monochrome_Tubes_and_Deflection_Units.pdf
@@ -311,7 +293,7 @@ const P31 = new Color(0, 1, 0.125)
 // A Philips 31 cm 90° tube of its class draws its lines 0.18 to 0.37 mm wide by the shrinking-raster method [A], T16 above: where neighbouring lines just merge, which a Gaussian spot does at about twice its standard deviation. On the 0.775 mm between this tube's lines that is 0.12 to 0.24 of a line [E], and 0.22 is a guess within it; how wide the spot runs at any one brightness is not known.
 // CONTRAST scales the signal from pin 6 and BRIGHTNESS sets where its black falls, with no capacitor between them and the tube, so both act before the tube's curve [A], VR601 and VR602 on the GT65's circuit diagram, CPC6128 Service Manual p20: https://archive.org/details/amstrad-cpc-6128-micro-computer-ctm-644-color-monitor-gt-65-green-monitor-service-manual. That curve is not documented for the 310GNB31, and sRGB's stands in for it as for the colour tube's.
 // Where both rest is a guess. Amstrad asks that BRIGHTNESS "be kept to as low a setting as possible" and CONTRAST "adjusted to the minimum setting consistent with comfortable viewing" [A], CPC6128 User Instructions, Installation Notes and Foundation Course ch. 1 p. 4: https://archive.org/details/amstrad-cpc-6128-user-manual. It shows the 464's start-up on the GT64, the same tube, "in bright green on a duller green background" [A], CPC464 User Instructions, 1.1.2 The Green Screen Monitor: https://archive.org/details/cpc464.en; that paper stands 0.03 up LUM, so BRIGHTNESS stood a little above the tube's cut-off.
-function greenTube({ feed }) {
+function greenTube({ picture }) {
   const settings = { scanlineWidth: uniform(0.22) }
 
   function light(level) {
@@ -325,17 +307,64 @@ function greenTube({ feed }) {
   }
 
   function lightAgain() {
-    feed(light)
+    picture.feed("LUM", light)
   }
 
   settings.brightness = new Knob(0.1, lightAgain)
   settings.contrast = new Knob(0.9, lightAgain)
+  lightAgain()
 
-  return { settings, mask: float(1), maskMean: 1, light }
+  return { settings, mask: float(1), maskMean: 1 }
+}
+
+// Three phosphor stripes behind an aperture grille, fed R, G and B by the set's receiver: the KV-1400's Trinitron, a 350LB22 [A], KV-1400E service manual p. 31: https://archive.org/download/manualslib-id-4267546/714b82.pdf
+// The grille's pitch, and how much of it each stripe fills, were found in no document: both are guesses, as is every figure this tube shares with the colour tube.
+const STRIPE_FILL = 0.8
+
+// Stripes run the glass's whole height behind a grille of wires, so only the
+// horizontal coordinate, counted in triads, places them.
+function stripes(at) {
+  const span = fwidth(at),
+    unresolved = span.x.mul(3).greaterThanEqual(SLOT_CUTOFF[1]),
+    resolved = unresolved.not()
+
+  const illuminate = Fn(function () {
+    const light = vec3(STRIPE_FILL / 3).toVar()
+
+    If(resolved, function () {
+      const channels = []
+
+      for (let channel = 0; channel < 3; channel++) {
+        const across = at.x.sub((channel + 0.5) / 3),
+          lit = slotCoverage(across, span.x, STRIPE_FILL / 3, 3)
+
+        channels.push(lit)
+      }
+
+      const detailed = vec3(...channels)
+
+      light.assign(detailed)
+    })
+
+    return light
+  })
+
+  return illuminate()
+}
+
+// A television's picture is its receiver's, and the controls it gives the
+// owner are turned there.
+function televisionTube({ at, surface, picture }) {
+  const settings = { grillePitch: uniform(0.65), scanlineWidth: uniform(0.3), ...picture.settings },
+    millimetres = vec2(surface.millimetres),
+    origin = vec2(surface.origin),
+    physical = at.mul(millimetres).add(origin).div(settings.grillePitch)
+
+  return { settings, mask: stripes(physical), maskMean: STRIPE_FILL / 3 }
 }
 
 // Each tube by the pins its screen names.
-const TUBES = { RGB: colourTube, LUM: greenTube }
+const TUBES = { RGB: colourTube, LUM: greenTube, RF: televisionTube }
 
 export default class ScreenMaterial extends MeshBasicNodeMaterial {
   settings
@@ -346,8 +375,7 @@ export default class ScreenMaterial extends MeshBasicNodeMaterial {
 
     const surface = surfaceMapping(geometry),
       at = uv(),
-      feed = light => picture.feed(pins, light),
-      tube = TUBES[pins]({ at, surface, feed }),
+      tube = TUBES[pins]({ at, surface, picture }),
       settings = {
         ...tube.settings,
         excitationWidth: uniform(0.18),
@@ -409,7 +437,6 @@ export default class ScreenMaterial extends MeshBasicNodeMaterial {
       }),
       emitted = combine()
 
-    feed(tube.light)
     this.settings = settings
     this.colorNode = mix(source, emitted, settings.enabled)
     this.toneMapped = false

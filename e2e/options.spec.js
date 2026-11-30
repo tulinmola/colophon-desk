@@ -108,3 +108,24 @@ test("a colour screen offers a mask and no brightness to turn, and a green one t
     }, SLOW_WAIT)
     .toBe(false)
 })
+
+test("a television offers its owner's controls and a grille to turn, and no slots", async function ({
+  page
+}) {
+  const controls = page.locator("colophon-options"),
+    own = controls.locator('[name="picture"], [name="colour"], [name="brightness"]'),
+    grille = controls.locator('[name="grillePitch"]'),
+    others = controls.locator('[name="phosphorPitch"], [name="slotPitch"], [name="contrast"]')
+
+  await page.route("**/desk.html", async function (route) {
+    const response = await route.fetch(),
+      markup = await response.text(),
+      body = markup.replace('monitor="ctm644"', 'television="kv1400"')
+
+    return route.fulfill({ response, body })
+  })
+  await stand(page)
+  await expect(own).toHaveCount(3)
+  await expect(grille).toHaveCount(1)
+  await expect(others).toHaveCount(0)
+})

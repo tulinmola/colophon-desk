@@ -167,6 +167,117 @@ test("turning a green screen's brightness up parts the paper from black, as a bl
   expect(high.apart).toBeGreaterThan(low.apart * 2)
 })
 
+// How far a broad field's light, averaged along a span of its line, may stand
+// from the monitor's: the set's colour differences keep a ripple at twice the
+// subcarrier, a ninth of their swing, which is clipped wherever a channel is
+// driven near its full.
+const RECEIVED = 0.04
+
+// A span of samples well inside the television's line, and the monitor's
+// sample at its middle, the same moment after the line sync.
+const SPAN = [960, 1088],
+  SPAN_MIDDLE = 544
+
+test("a television shows a broad field of each of the firmware's colours as a monitor does", async function ({
+  page
+}) {
+  await blank(page)
+
+  const frames = FIRMWARE_COLOURS.map(code => [code, code]),
+    televised = await readPicture(page, frames, { pins: "RF", across: 2048, down: 312 }),
+    monitored = await readPicture(page, frames, { pins: "RGB", across: 1024, down: 312 })
+
+  for (const [number, { topLine }] of televised.entries()) {
+    const span = topLine.slice(...SPAN),
+      wanted = monitored[number].topLine[SPAN_MIDDLE]
+
+    for (let channel = 0; channel < 3; channel++) {
+      const total = span.reduce((sum, texel) => sum + lightOf(texel[channel]), 0),
+        mean = total / span.length,
+        monitor = lightOf(wanted[channel]),
+        difference = Math.abs(mean - monitor)
+
+      expect(difference).toBeLessThanOrEqual(RECEIVED)
+    }
+  }
+})
+
+test("a television loses the detail of eighty columns that it keeps in broad stripes", async function ({
+  page
+}) {
+  await blank(page)
+
+  const white = FIRMWARE_COLOURS.at(-1),
+    fine = [BLACK, white],
+    broad = [...Array(32).fill(BLACK), ...Array(32).fill(white)],
+    reading = { pins: "RF", across: 2048, down: 312 },
+    [fineRead, broadRead] = await readPicture(
+      page,
+      [
+        [fine, fine],
+        [broad, broad]
+      ],
+      reading
+    )
+
+  // A span of the line well inside the picture.
+  function swing({ topLine }) {
+    const greens = topLine.slice(600, 1600).map(([, green]) => green)
+
+    return Math.max(...greens) - Math.min(...greens)
+  }
+
+  expect(swing(fineRead)).toBeLessThan(swing(broadRead) / 5)
+  expect(swing(broadRead)).toBeGreaterThan(150)
+})
+
+test("a television's colour crawls about colour edges from one frame to the next, and a monitor's stays", async function ({
+  page
+}) {
+  await blank(page)
+
+  const red = FIRMWARE_COLOURS[6],
+    blue = FIRMWARE_COLOURS[2],
+    stripes = [...Array(16).fill(red), ...Array(16).fill(blue)],
+    frames = [
+      [stripes, stripes],
+      [stripes, stripes]
+    ]
+
+  function largestChange([first, second]) {
+    let largest = 0
+
+    for (const [texel, channels] of first.topLine.entries()) {
+      for (let channel = 0; channel < 3; channel++) {
+        const change = Math.abs(channels[channel] - second.topLine[texel][channel])
+
+        largest = Math.max(largest, change)
+      }
+    }
+
+    return largest
+  }
+
+  const televised = await readPicture(page, frames, { pins: "RF", across: 2048, down: 312 }),
+    monitored = await readPicture(page, frames, { pins: "RGB", across: 1024, down: 312 })
+
+  expect(largestChange(televised)).toBeGreaterThan(2)
+  expect(largestChange(monitored)).toBe(0)
+})
+
+test("turning a television's colour down leaves its picture grey", async function ({ page }) {
+  await blank(page)
+
+  const red = FIRMWARE_COLOURS[6],
+    frames = [[red, red]],
+    [read] = await readPicture(page, frames, { pins: "RF", settings: { colour: 0 } }),
+    [redChannel, green, blue] = read.top
+
+  expect(Math.abs(redChannel - green)).toBeLessThanOrEqual(ROUNDING)
+  expect(Math.abs(green - blue)).toBeLessThanOrEqual(ROUNDING)
+  expect(green).toBeGreaterThan(20)
+})
+
 // The 6128's SOUND 1,142 turns channel A over every 1,136 microseconds, a whole
 // wave at 440.14Hz, and A joins the socket's left side and not its right:
 // colophon-emulator's docs/evidence.en.md and cpc_sound_socket. The machine is

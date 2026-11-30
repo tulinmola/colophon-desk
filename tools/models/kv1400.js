@@ -73,14 +73,27 @@ function sagitta(across) {
 
 const GLASS_APEX = GLASS_SIDE_SETBACK - sagitta(GLASS.width / 2)
 
-// The picture is the whole beam path the 48K draws, 448 samples by 312 lines, its paper at samples 144 to 399 and lines 56 to 247 [A], the emulator's cli/main.c: https://github.com/tulinmola/colophon-emulator/blob/0acb962/cli/main.c — a sample is one of the Spectrum's pixels.
+// A set times each line from the middle of its line sync and each field from its frame sync's first edge, and knows nothing of what a computer draws between them. The glass is laid across 64 µs of line from the line sync's middle and 312 lines from the frame sync's edge, the raster a CPC and a 48K both draw: each machine's picture is laid on it where its own syncs put it.
+// PAL's line blanking lasts 12 µs, the picture beginning "10.5" µs after the line sync's leading edge on average, the sync lasting "4.7 ± 0.2" [A], ITU-R BT.470-6, Table 1-1: https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.470-6-199811-S!!PDF-E.pdf — so its 52 µs stand 8.15 to 60.15 after the sync's middle, about 34.15 [E]. Its field blanking lasts 25 lines and a line's blanking, the field sync beginning 2.5 lines in, Table 1-2: so 287.5 lines show from 22.5 after the field sync's edge, about 166.25 [E]. The set centres its picture by the trimmers H.CENT RV501 and V.CENT RV554 [A], KV-1400E service manual p. 40: https://archive.org/download/manualslib-id-4267546/714b82.pdf, for which no target was found, and the glass is taken centred on PAL's picture, a choice.
 // How much of it a television of the day showed was never measured on one. PAL's active line lasts 52 µs [C], https://en.wikipedia.org/wiki/Overscan, and the 48K's pixels come at 7 MHz [D], https://web.archive.org/web/2023id_/http://www.zxdesign.info/vidparam.shtml, so 364 of them fill it. Read off photographs of Spectrums on sets, 320 across is "on edge or even too much", and an owner remembers a border "about 5 characters wide", about 336 across [D]: https://spectrumcomputing.co.uk/forums/viewtopic.php?p=127121 — and a review gives Sony's KV-1430 a "Resolution 320 x 250" without saying how [B]: https://archive.org/download/Personal-Computer-News/PersonalComputerNews090-08Dec1984.pdf
-// The glass is taken to show 320 by 256 centred on the paper, which draws the pixels within 1% of the shape a PAL screen gives them [E]. It is a guess.
-const RASTER = { columns: 448, rows: 312 },
-  SHOWN = { left: 112, columns: 320, top: 24, rows: 256 },
-  SHOWN_MIDDLE = [SHOWN.left + SHOWN.columns / 2, SHOWN.top + SHOWN.rows / 2],
-  SAMPLE = GLASS.width / SHOWN.columns,
-  LINE = GLASS.height / SHOWN.rows
+// The glass is taken to show 320 of the 48K's pixels across, 45.71 µs, by 256 lines, which draws them within 1% of the shape a PAL screen gives them [E]. It is a guess.
+const LINE_SYNC = 4.7,
+  PICTURE_AFTER_SYNC = 10.5,
+  ACTIVE_LINE = 52,
+  FIELD = 312.5,
+  FIELD_BLANKING = 25,
+  FIELD_SYNC_IN = 2.5,
+  PICTURE_MIDDLE = PICTURE_AFTER_SYNC - LINE_SYNC / 2 + ACTIVE_LINE / 2,
+  PICTURE_MIDDLE_LINE = FIELD_BLANKING - FIELD_SYNC_IN + (FIELD - FIELD_BLANKING) / 2,
+  RASTER = { microseconds: 64, lines: 312 },
+  SHOWN = {
+    middle: PICTURE_MIDDLE,
+    microseconds: 320 / 7,
+    middleLine: PICTURE_MIDDLE_LINE,
+    lines: 256
+  },
+  MICROSECOND = GLASS.width / SHOWN.microseconds,
+  LINE = GLASS.height / SHOWN.lines
 
 // The black legend strip runs 39.8 to 313.3 across its foot and 44.4 to 308.6 across its head, read on the white set through a perspective fitted to the legends standing over the pads [E], within 3; Sony's photograph makes it 41 to 318.
 const STRIP_FOOT = { left: 39.8, right: 313.3 },
@@ -559,10 +572,10 @@ function buildScreen() {
     cylinder = turned.translate([0, 0, -FACE_RADIUS]),
     cap = cylinder.intersect(outline),
     face = {
-      left: -SHOWN_MIDDLE[0] * SAMPLE,
-      right: (RASTER.columns - SHOWN_MIDDLE[0]) * SAMPLE,
-      front: (SHOWN_MIDDLE[1] - RASTER.rows) * LINE,
-      rear: SHOWN_MIDDLE[1] * LINE
+      left: -SHOWN.middle * MICROSECOND,
+      right: (RASTER.microseconds - SHOWN.middle) * MICROSECOND,
+      front: (SHOWN.middleLine - RASTER.lines) * LINE,
+      rear: SHOWN.middleLine * LINE
     },
     apex = fromFace(MASK, [...GLASS_MIDDLE, -GLASS_APEX])
 

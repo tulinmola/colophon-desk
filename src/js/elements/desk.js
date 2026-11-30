@@ -4,7 +4,7 @@ import Element from "./element"
 
 // Each piece is asked for by the attribute naming its kind, of the kinds a
 // desk that runs takes.
-const KINDS = ["monitor", "recorder"]
+const KINDS = ["monitor", "television", "recorder"]
 
 // A desk asked for no language is lettered and started up in English, the
 // models' own.

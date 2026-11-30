@@ -135,6 +135,22 @@ test("a display the desk does not run the computer with is refused", async funct
   await expect(page.locator("colophon-desk-controls")).toHaveCount(0)
 })
 
+test("a desk before a television names its views for the set", async function ({ page }) {
+  const desk = page.locator("colophon-desk")
+
+  await page.route("**/desk.html", async function (route) {
+    const response = await route.fetch(),
+      markup = await response.text(),
+      body = markup.replace('monitor="ctm644"', 'television="kv1400"')
+
+    return route.fulfill({ response, body })
+  })
+  await page.goto("/desk.html")
+  await expect(desk.getByRole("button", { name: "The television" })).toBeVisible(SLOW_WAIT)
+  await expect(desk.getByRole("button", { name: "The computer and television" })).toBeVisible()
+  await expect(desk.getByRole("button", { name: "The monitor" })).toHaveCount(0)
+})
+
 // Whether each delivery the desk hands its sound card moves at all, counted
 // where it is handed over.
 function overhear(page) {

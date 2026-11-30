@@ -142,19 +142,10 @@ function formOf(computer, language, chosen) {
 }
 
 // What stops the desk running the computer with the display chosen, or nothing.
-function whyNotRunning({ name, title, displays }, display) {
-  const runs = Desk.runs(name, display),
-    runsAtAll = displays.some(each => Desk.runs(name, each))
+function whyNotRunning({ name, title }, display) {
+  const runs = Desk.runs(name, display)
 
-  if (runs) {
-    return ""
-  }
-
-  if (runsAtAll) {
-    return `The ${title} does not run here with the ${PIECES[display].title} yet.`
-  }
-
-  return `The ${title} does not run here yet.`
+  return runs ? "" : `The ${title} does not run here yet.`
 }
 
 // A desk is asked for as the set-up's form asks for it: by the language it is
