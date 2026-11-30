@@ -30,10 +30,8 @@ const GLIDE = 0.92
 
 const DRIVE_PARTS = ["drive", "drive-lamp", "drive-plate", "eject-button"]
 
-// The 6128 has no switch of its own: it takes its 5V and 12V from the monitor,
-// whose own power button this desk draws but does not yet wire, or from the
-// modulator before a television. Until the button is wired, the badge that
-// carries ENC. over the power lamp, and the lamp in its window, are what the
+// Neither the computer's POWER switch nor the display's own is wired. Until
+// one is, the badge the power lamp shows through, and the lamp, are what the
 // reader presses. That is a liberty and not the machine.
 const POWER_PARTS = ["badge", "power-lamp"]
 

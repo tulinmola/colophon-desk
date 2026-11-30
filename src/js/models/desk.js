@@ -12,19 +12,19 @@ import { arrange } from "./arrangement"
 import boundsOf from "./bounds_of"
 import { loadHandwriting } from "./handwriting"
 
-// Depth 170 mm [A], CPC6128 Service Manual technical specifications: https://archive.org/details/Amstrad_CPC6128_Service_Manual_1985_Amstrad_Consumer_Electronics_a
-const COMPUTER_DEPTH = 170
-
-// One chosen gap of 30 mm stands before the disc: half the depth and the gap give 115 mm from the computer's middle to the disc's rear [E]. The gap is an arrangement choice, not a measurement; the display stands behind as every desk is arranged.
-const GAP = 30,
-  DISC_REAR = (COMPUTER_DEPTH / 2 + GAP) / 1000
+// One chosen gap of 30 mm stands between the computer's cabinet and the disc's rear: an arrangement choice, not a measurement; the display stands behind as every desk is arranged.
+const GAP = 0.03,
+  CABINET_PARTS = ["cabinet-top", "cabinet-bottom"]
 
 // No source here gives the colour of a lamp alight, and the lenses were sampled with the computer standing off, so a lamp glowing in its lens's own hue, and how brightly, are both guesses.
 const LAMP_GLOW = 1
 
 // The computers the desk runs, each with the displays whose glass it draws the
 // picture on.
-const RUNNING = { cpc6128: ["ctm644", "gt65", "kv1400"] }
+const RUNNING = {
+  cpc664: ["ctm644", "gt65", "kv1400"],
+  cpc6128: ["ctm644", "gt65", "kv1400"]
+}
 
 // The desk switched on: the computer running, its picture on the glass, its
 // sound heard, and a disc lying before the drive, all seen by a camera the
@@ -79,7 +79,7 @@ export default class Desk {
 
     // The computer's keys go down as the machine holds them, so the models
     // wait on the machine, and a machine that never starts loads none.
-    const machine = await Cpc.create(signal, { anisotropy, language }),
+    const machine = await Cpc.create(signal, { anisotropy, computer, language }),
       { modulator } = COMPUTERS.find(each => each.name == computer),
       standing = television == null ? pieces : { ...pieces, modulator },
       kinds = Object.keys(standing),
@@ -241,14 +241,24 @@ export default class Desk {
   }
 
   #layDisc(model, disc) {
-    const drive = model.getObjectByName("drive"),
-      driveBounds = boundsOf(drive),
+    const slot = model.getObjectByName("drive-slot"),
+      slotMiddle = new Vector3(),
       discBounds = boundsOf(disc),
-      driveMiddle = new Vector3()
+      cabinet = new Box3()
 
-    driveBounds.getCenter(driveMiddle)
-    disc.position.set(driveMiddle.x, 0, DISC_REAR - discBounds.min.z)
-    this.disc = new Disc(disc, drive)
+    slot.getWorldPosition(slotMiddle)
+
+    for (const name of CABINET_PARTS) {
+      const part = model.getObjectByName(name),
+        reach = boundsOf(part)
+
+      cabinet.union(reach)
+    }
+
+    const rear = cabinet.max.z + GAP
+
+    disc.position.set(slotMiddle.x, 0, rear - discBounds.min.z)
+    this.disc = new Disc(disc, slotMiddle)
     this.scene.add(disc)
   }
 

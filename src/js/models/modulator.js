@@ -47,7 +47,7 @@ const LINE_SYNC_MIDDLE = 32,
 // R, G and B go in at 470, 3K9 and 820 Ω, which would drive one colour a quarter low and tint white; but the drawing sends the DIN's blue to the chip's green input and its green to blue's, which no unit sold can have done, so which colour takes the 3K9 is not known, and the three are driven alike, a choice.
 const LUMA = [0.3, 0.59, 0.11]
 
-// Each of R, G and B leaves the CPC through 270 Ω with 220 pF at the socket [A], R126–R130 and C139–C141, CPC6128 Service Manual p. 17: https://archive.org/details/amstrad-cpc-6128-micro-computer-ctm-644-color-monitor-gt-65-green-monitor-service-manual. The Gate Array's own output impedance was not found and is taken as nothing.
+// Each of R, G and B leaves the CPC through 270 Ω with 220 pF at the socket [A]: the 6128's R126–R130 and C139–C141, CPC6128 Service Manual p. 17: https://archive.org/details/amstrad-cpc-6128-micro-computer-ctm-644-color-monitor-gt-65-green-monitor-service-manual, and the 664's R126, R128, R130 and C133–C135, CPC664 Service Manual pp. 19 and 21: https://archive.org/details/amstrad-cpc-664-service-manual. The Gate Array's own output impedance was not found and is taken as nothing.
 // In the MP it meets C23 1 nF to ground, Dr1 10 µH bridged by C22 18 pF, C24 1 nF and R9 100 Ω to ground, then R8 470 Ω into the chip's 10 kΩ [A], the drawing above and MC1377/D p. 3. The chokes' Q is not given; 40 is taken.
 const r126 = resistor(270),
   c139 = capacitor(220e-12),

@@ -1,17 +1,17 @@
 import { Cpc, KEY_MATRIX } from "../src/js/emulator/index.js"
 
-// How long a 6128 is run to stand at its prompt, and how long a key is held
+// How long a machine is run to stand at its prompt, and how long a key is held
 // and then left, in the machine's own milliseconds: each the most one advance
 // runs.
 const BOOT_MILLISECONDS = 6400,
   KEY_MILLISECONDS = 80
 
-// A 6128 run with nothing drawn, standing at its prompt. Its clock starts
+// A computer run with nothing drawn, standing at its prompt. Its clock starts
 // where the machine's own did, as it was made, so the whole of its boot is run
 // however long its firmware took to fetch.
-export default async function machineAtPrompt(language) {
+export default async function machineAtPrompt(computer, language) {
   const machine = new AbortController(),
-    cpc = await Cpc.create(machine.signal, { anisotropy: 1, language })
+    cpc = await Cpc.create(machine.signal, { anisotropy: 1, computer, language })
 
   let clock = performance.now()
 

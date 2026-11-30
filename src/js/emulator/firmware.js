@@ -12,6 +12,14 @@
 // An image may come in parts, which the machine wants joined in order: the
 // Spanish 6128's operating system and its BASIC are kept in separate files.
 const IMAGES = {
+  // The 664's firmware, Amstrad part 40022, "IC103 TMM-23256P-1952 40022" [A],
+  // CPC664 Service Manual p. 21:
+  // https://archive.org/details/amstrad-cpc-664-service-manual, from
+  // Caprice32's copy, as the emulator's own tools/fetch-roms.sh pins it.
+  cpc664: {
+    sha256: "1fcb20cf169f170774bf94954db9372c95edd038a5cb8e5199774552b93f8747",
+    parts: ["https://raw.githubusercontent.com/ColinPitrat/caprice32/master/rom/cpc664.rom"]
+  },
   // The UK 6128's firmware, from Caprice32's copy, as the emulator's own
   // tools/fetch-roms.sh pins it: https://github.com/ColinPitrat/caprice32
   cpc6128: {

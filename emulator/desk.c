@@ -1,7 +1,7 @@
 /*
- * desk.c — what the desk asks of a machine: a 6128 that runs, the frame it
- * has just finished drawing, the disc in its drive, and the sound at its
- * socket.
+ * desk.c — what the desk asks of a machine: a 664 or a 6128 that runs, the
+ * frame it has just finished drawing, the disc in its drive, and the sound at
+ * its socket.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -13,9 +13,13 @@
 #include "gate_array.h"
 #include "resampler.h"
 
-/* A 6128's 128K, and the 32K image holding its operating system and BASIC
+/* A 6128's 128K, and the 664's 64K, its eight "HM4864U-2" of 64K bits each
+   [A], CPC664 Service Manual p. 21:
+   https://archive.org/details/amstrad-cpc-664-service-manual — the store is
+   the larger. Each has a 32K image holding its operating system and BASIC
    beside the 16K AMSDOS that comes with the disc interface. */
-#define DESK_RAM_SIZE 0x20000
+#define DESK_CPC6128_RAM_SIZE 0x20000
+#define DESK_CPC664_RAM_SIZE 0x10000
 #define DESK_ROM_SIZE 0x8000
 #define DESK_BASIC_AT 0x4000
 #define DESK_AMSDOS_SIZE 0x4000
@@ -28,9 +32,13 @@
    an HD6845S [C],
    https://github.com/mamedev/mame/blob/079ac58c453b09a3ffd8267d1c611b4d2c63795b/src/mame/amstrad/amstrad.cpp#L928.
    A choice, not a measurement of any one machine. */
-#define DESK_CRTC_TYPE 0
+#define DESK_CPC6128_CRTC_TYPE 0
 
-/* The 6128's own drive is A, the one the core numbers 0. */
+/* The 664's is Hitachi's, "IC108 HD6845SP" [A], CPC664 Service Manual p. 21,
+   which the Compendium above numbers type 0 [C]. */
+#define DESK_CPC664_CRTC_TYPE 0
+
+/* Each machine's own drive is A, the one the core numbers 0. */
 #define DESK_DRIVE 0
 
 /* "LK4 is fitted for 60 Hz TV standards and omitted for 50 Hz standards", and
@@ -43,7 +51,7 @@
 #define DESK_DISC_SIZE 0x100000
 
 static cpc_t cpc;
-static uint8_t ram[DESK_RAM_SIZE];
+static uint8_t ram[DESK_CPC6128_RAM_SIZE];
 static uint8_t rom[DESK_ROM_SIZE];
 static uint8_t amsdos[DESK_AMSDOS_SIZE];
 static uint8_t framebuffer[CPC_FRAMEBUFFER_WIDTH * CPC_FRAMEBUFFER_HEIGHT];
@@ -90,7 +98,8 @@ static bool drive_at_work(void) {
 
 /* What is heard is the "3.5mm stereo socket for stereo sound output" [A],
    CPC6128 Service Manual, specification:
-   https://archive.org/details/Amstrad_CPC6128_Service_Manual_1985_Amstrad_Consumer_Electronics_a
+   https://archive.org/details/Amstrad_CPC6128_Service_Manual_1985_Amstrad_Consumer_Electronics_a,
+   and the 664's in the same words [A], CPC664 Service Manual, specification
    — its two sides, as cpc_sound_socket gives them, and not the loudspeaker,
    whose path through the machine's amplifier the core does not model. */
 #define DESK_SOUND_CHANNELS 2
@@ -162,8 +171,9 @@ uint8_t *desk_amsdos(void) { return amsdos; }
 void desk_blank_picture(void) { memset(framebuffer, GATE_ARRAY_BLACK, sizeof framebuffer); }
 
 /* The operating system is the image's first half and BASIC its second, which
- * goes in as upper ROM 0; the disc interface a 6128 has soldered in brings
- * AMSDOS as upper ROM 7.
+ * goes in as upper ROM 0; the disc interface each machine has soldered in
+ * brings AMSDOS as upper ROM 7, the 664's "IC204 TMM-23128P-1951 40015" [A],
+ * CPC664 Service Manual p. 21.
  *
  * With no monitor plugged in the machine runs on and draws into the void, so
  * the framebuffer is never written and no frame ever ends.
@@ -171,14 +181,14 @@ void desk_blank_picture(void) { memset(framebuffer, GATE_ARRAY_BLACK, sizeof fra
  * The maker is the board's links as cpc_set_links takes them, which the
  * firmware names on its first line; cpc_init sets them back to Amstrad's.
  */
-void desk_boot_cpc6128(uint8_t manufacturer) {
+static void boot(uint32_t ram_size, uint8_t crtc_type, uint8_t manufacturer) {
   desk_blank_picture();
   /* cpc_init wipes the machine's own chips and not the store the host lends
      it, so a machine made again would wake inside the dead one's memory. Zero
-     is a choice and not a figure: a real 6128 wakes in whatever its memory
+     is a choice and not a figure: a real machine wakes in whatever its memory
      held, and a machine made here is made new. */
   memset(ram, 0, sizeof ram);
-  cpc_init(&cpc, ram, DESK_RAM_SIZE, rom, DESK_CRTC_TYPE);
+  cpc_init(&cpc, ram, ram_size, rom, crtc_type);
   cpc_set_links(&cpc, DESK_FIFTY_HZ, manufacturer);
   cpc_set_upper_rom(&cpc, 0, rom + DESK_BASIC_AT);
   cpc_fit_disc_interface(&cpc, true);
@@ -195,6 +205,13 @@ void desk_boot_cpc6128(uint8_t manufacturer) {
   drive_worked = false;
 }
 
+void desk_boot_cpc664(uint8_t manufacturer) {
+  boot(DESK_CPC664_RAM_SIZE, DESK_CPC664_CRTC_TYPE, manufacturer);
+}
+
+void desk_boot_cpc6128(uint8_t manufacturer) {
+  boot(DESK_CPC6128_RAM_SIZE, DESK_CPC6128_CRTC_TYPE, manufacturer);
+}
 
 uint8_t *desk_framebuffer(void) { return framebuffer; }
 

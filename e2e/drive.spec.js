@@ -509,7 +509,7 @@ function catalogueOnMachine(page, disc) {
   return page.evaluate(
     async function ([url, encoded]) {
       const { default: machineAtPrompt } = await import(url),
-        { cpc, run, type } = await machineAtPrompt("es")
+        { cpc, run, type } = await machineAtPrompt("cpc6128", "es")
 
       if (encoded != null) {
         const decoded = atob(encoded),

@@ -7,12 +7,8 @@ import boundsOf from "./bounds_of"
 const LIFT = 360,
   PUSH = 520,
   POP = 200,
+  PULL = 400,
   LOWER = 420
-
-// The drive's opening is 36 high, from the parts printed to plug it [D]: https://www.thingiverse.com/thing:2876318
-// Its slot's middle stands 21.7 above that opening's lower edge, rectified from two photographs of the front, the EME-150 drawing's 21 agreeing [E]: https://retroordenadoresorty.blogspot.com/p/ordenadores-amstrad-y-schneider-amstrad.html and https://www.cpcwiki.eu/index.php/File:Panasonic-3_inch_Floppy_Drive_EME-150.pdf
-// The remaining 14.3 is read down from the opening's upper edge because that is the edge the drive's solid keeps: its lower edge is held a hairline clear of the cabinet, and a disc laid from there would stand its own upper face in the plane of the slot's.
-const SLOT_MIDDLE_BELOW_OPENING = 0.0143
 
 // Neither how far in a seated disc stands, nor how far an eject throws it back
 // out, is measured anywhere: its label end is taken flush with the drive's face
@@ -26,28 +22,25 @@ export default class Disc {
   #label
   #from = new Vector3()
   #journey = []
-  #mouth = new Vector3()
+  #over = new Vector3()
   #proud = new Vector3()
   #rest = new Vector3()
   #seated = new Vector3()
   #started = null
 
-  constructor(model, drive) {
-    const face = boundsOf(drive),
-      lying = boundsOf(model),
-      across = (face.min.x + face.max.x) / 2,
-      slot = face.max.y - SLOT_MIDDLE_BELOW_OPENING,
+  constructor(model, slotMiddle) {
+    const lying = boundsOf(model),
       middle = (lying.min.y + lying.max.y) / 2 - model.position.y,
-      headEnd = lying.min.z - model.position.z,
-      labelEnd = lying.max.z - model.position.z
+      labelEnd = lying.max.z - model.position.z,
+      height = slotMiddle.y - middle
 
     const label = model.getObjectByName("label")
 
     this.model = model
     this.#label = new DiscLabel(label)
     this.#rest.copy(model.position)
-    this.#mouth.set(across, slot - middle, face.max.z - headEnd)
-    this.#seated.set(across, slot - middle, face.max.z - labelEnd)
+    this.#over.copy(this.#rest).setY(height)
+    this.#seated.set(slotMiddle.x, height, slotMiddle.z - labelEnd)
     this.#proud.copy(this.#seated).setZ(this.#seated.z + THROWN_OUT)
     this.#bound = this.#rest
     model.visible = false
@@ -122,18 +115,34 @@ export default class Disc {
     this.model.position.lerpVectors(this.#from, leg.to, eased)
   }
 
+  // A drive may stand higher than the cabinet's front below it, so the disc
+  // travels to and from it only at its slot's height.
   #inward() {
     return [
-      { to: this.#mouth, milliseconds: LIFT },
+      { to: this.#over, milliseconds: LIFT },
       { to: this.#seated, milliseconds: PUSH }
     ]
   }
 
+  // A disc turned back on its way in leaves from where it stands: one still
+  // rising is lowered again, and one not yet in as far as the throw is pulled
+  // straight out.
   #outward() {
-    return [
-      { to: this.#proud, milliseconds: POP },
-      { to: this.#rest, milliseconds: LOWER }
-    ]
+    const at = this.model.position,
+      rising = at.y < this.#over.y,
+      pastThrow = at.z < this.#proud.z,
+      pull = { to: this.#over, milliseconds: PULL },
+      lower = { to: this.#rest, milliseconds: LOWER }
+
+    if (rising) {
+      return [lower]
+    }
+
+    if (pastThrow) {
+      return [{ to: this.#proud, milliseconds: POP }, pull, lower]
+    }
+
+    return [pull, lower]
   }
 
   // A journey begun turns back whatever disc was still on its way in.

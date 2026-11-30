@@ -4,7 +4,8 @@ import { resolve } from "node:path"
 
 const FIRMWARE = "/js/emulator/firmware.js",
   PROBE = resolve(import.meta.dirname, "picture_probe.js"),
-  MACHINE_PROBE = resolve(import.meta.dirname, "machine_probe.js")
+  MACHINE_PROBE = resolve(import.meta.dirname, "machine_probe.js"),
+  TEXT_PROBE = resolve(import.meta.dirname, "text_probe.js")
 
 const CPC6128_BYTES = 0x8000,
   PART_BYTES = 0x4000
@@ -23,6 +24,11 @@ const FIRMWARE_COLOURS = [
     0x07, 0x0f, 0x12, 0x02, 0x13, 0x1a, 0x19, 0x1b, 0x0a, 0x03, 0x0b
   ],
   [BLACK, BLUE] = FIRMWARE_COLOURS
+
+// A stream writes in ink 1 at start-up [A], SOFT 968 §4.3, and ink 1 starts as
+// colour 24 [A], Appendix V:
+// https://archive.org/details/SOFT968TheAmstrad6128FirmwareManual
+const PEN = FIRMWARE_COLOURS[24]
 
 function readPicture(page, frames, screen) {
   return page.evaluate(
@@ -86,6 +92,39 @@ test("an image once fetched is kept, and answers when its sources do not", async
 
   expect(fetched.length).toBe(CPC6128_BYTES)
   expect(kept.length).toBe(CPC6128_BYTES)
+})
+
+// The first line a machine shows once it stands at its prompt, read against
+// the characters of the firmware image named.
+function firstLineOf(page, computer, language, image) {
+  return page.evaluate(
+    async function ([machineUrl, textUrl, firmwareUrl, chosen, inLanguage, named, pen]) {
+      const { default: machineAtPrompt } = await import(machineUrl),
+        { default: readText } = await import(textUrl),
+        { default: fetchFirmware } = await import(firmwareUrl),
+        { cpc } = await machineAtPrompt(chosen, inLanguage),
+        firmware = await fetchFirmware(named),
+        lines = await readText(cpc.picture, firmware, pen),
+        first = lines.find(line => line != "")
+
+      cpc.dispose()
+
+      return first.trim()
+    },
+    [`/@fs${MACHINE_PROBE}`, `/@fs${TEXT_PROBE}`, FIRMWARE, computer, language, image, PEN]
+  )
+}
+
+test("a 664 starts up its own firmware, under the name of the maker it was sold by", async function ({
+  page
+}) {
+  await blank(page)
+
+  const english = await firstLineOf(page, "cpc664", "en", "cpc664"),
+    german = await firstLineOf(page, "cpc664", "de", "cpc664")
+
+  expect(english).toBe("Amstrad 64K Microcomputer  (v2)")
+  expect(german).toBe("Schneider 64K Microcomputer  (v2)")
 })
 
 test("a colour code reaches the glass as the Gate Array's own colour, top at the top", async function ({
@@ -311,7 +350,7 @@ test("a note the firmware plays is heard on the socket's left side alone, at its
   const { left, right } = await page.evaluate(
     async function ([url, codes, rate]) {
       const { default: machineAtPrompt } = await import(url),
-        { cpc, run, type } = await machineAtPrompt("en"),
+        { cpc, run, type } = await machineAtPrompt("cpc6128", "en"),
         sides = [[], []]
 
       type(codes)
