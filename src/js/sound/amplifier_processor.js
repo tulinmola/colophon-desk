@@ -19,27 +19,21 @@ const LEAD_SECONDS = 0.05,
 const SMOOTHING_SECONDS = 0.5,
   MAXIMUM_ADJUSTMENT = 0.002
 
-// The levels come in tenths of a millivolt. Full scale stands above the
-// loudest the socket gives, every output of the sound chip at its top: the
-// 9250 at the top of colophon-emulator's output_tenths_of_millivolts (src/cpc.c,
-// Couriersud's measurement as MAME quotes it), which the socket's 22 and 10
-// parts in 32 leave as it is, risen from silence, and the less than a tenth a
-// band-limited step overshoots by [E].
-const FULL_SCALE = 10200
-
 // A socket carries its DC, and whatever is plugged into it blocks that: here
 // below hearing.
 const BLOCKED_BELOW_HERTZ = 5,
   POLE = Math.exp((-2 * Math.PI * BLOCKED_BELOW_HERTZ) / sampleRate)
 
-// The socket's two sides, interleaved.
+// The two sides of what is played, interleaved.
 const SIDES = 2
 
 class AmplifierProcessor extends AudioWorkletProcessor {
   #capacity = Math.ceil(CAPACITY_SECONDS * sampleRate)
+  #channels = SIDES
   #ended = false
   #excessFor = 0
   #first = 0
+  #fullScale = 1
   #held = 0
   #lead = Math.round(LEAD_SECONDS * sampleRate)
   #level = [0, 0]
@@ -57,7 +51,7 @@ class AmplifierProcessor extends AudioWorkletProcessor {
   onMessage(message) {
     switch (message.kind) {
       case "begin":
-        this.#begin()
+        this.#begin(message)
         break
       case "samples":
         this.#receive(message)
@@ -103,7 +97,11 @@ class AmplifierProcessor extends AudioWorkletProcessor {
     return !this.#ended
   }
 
-  #begin() {
+  // The levels come in tenths of a millivolt, on as many channels as the
+  // machine sounds, against the full scale it names.
+  #begin({ channels, fullScale }) {
+    this.#channels = channels
+    this.#fullScale = fullScale
     this.#held = 0
     this.#playing = false
     this.#smoothed = 0
@@ -120,22 +118,24 @@ class AmplifierProcessor extends AudioWorkletProcessor {
     this.port.postMessage(returned, [samples.buffer])
   }
 
-  // What finds no room is dropped.
+  // A machine with one channel is heard in both ears. What finds no room is
+  // dropped.
   #take(samples, length) {
-    const frames = length / SIDES
+    const channels = this.#channels,
+      frames = length / channels
 
     for (let frame = 0; frame < frames && this.#held < this.#capacity; frame++) {
       const at = ((this.#first + this.#held) % this.#capacity) * SIDES
 
-      this.#ring[at] = samples[frame * SIDES]
-      this.#ring[at + 1] = samples[frame * SIDES + 1]
+      this.#ring[at] = samples[frame * channels]
+      this.#ring[at + 1] = samples[frame * channels + channels - 1]
       this.#held++
     }
   }
 
   // A series capacitor into a load: one zero at DC and one pole.
   #couple(side) {
-    const level = this.#level[side] / FULL_SCALE,
+    const level = this.#level[side] / this.#fullScale,
       coupled = level - this.#previousInput[side] + POLE * this.#previousOutput[side]
 
     this.#previousInput[side] = level
@@ -148,8 +148,8 @@ class AmplifierProcessor extends AudioWorkletProcessor {
   // coupling is told the level was already the one that follows, so the jump
   // is never heard as a step.
   #join() {
-    this.#previousInput[0] = this.#ring[this.#first * SIDES] / FULL_SCALE
-    this.#previousInput[1] = this.#ring[this.#first * SIDES + 1] / FULL_SCALE
+    this.#previousInput[0] = this.#ring[this.#first * SIDES] / this.#fullScale
+    this.#previousInput[1] = this.#ring[this.#first * SIDES + 1] / this.#fullScale
   }
 
   // The excess is measured on the smoothed lead, so that one delivery is not

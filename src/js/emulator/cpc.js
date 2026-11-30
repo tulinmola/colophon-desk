@@ -1,10 +1,7 @@
-import CpcPicture from "./cpc_picture"
+import KEY_MATRIX from "./cpc_keys"
+import Machine from "./machine"
 import createModule from "./module"
 import fetchFirmware from "./firmware"
-
-// A tab hidden for an hour owes an hour of emulation. The machine loses the
-// time instead, as one switched off would.
-const MAXIMUM_DEBT_MILLISECONDS = 80
 
 // Port B's bits 1 to 3 read "Not option link LK1…LK3", a link fitted reading 0
 // [A], SOFT 968: https://archive.org/details/SOFT968TheAmstrad6128FirmwareManual.
@@ -51,35 +48,52 @@ const COMPUTERS = {
   },
   DISC_IMAGE = "amsdos"
 
-const BITS_A_LINE = 8
+// Every value the Gate Array can put on the cable, which is the five bits the
+// INKR command keeps: gate_array_rgb in the emulator's gate_array.c.
+const COLOUR_CODES = 32
+
+// The 6128 mixes R, G and B into the MONITOR socket's pin 6, LUM, through R131 3.3K, R132 1K and R133 10K taken at the Gate Array's pins, into the follower Q102 [A], CPC6128 Service Manual p17: https://archive.org/details/amstrad-cpc-6128-micro-computer-ctm-644-color-monitor-gt-65-green-monitor-service-manual, and the 664 through the same parts by the same numbers [A], CPC664 Service Manual p19: https://archive.org/details/amstrad-cpc-664-service-manual
+// gate_array_rgb holds those pins' levels as measured on a 40010 with a monitor plugged in [D], "The Gate Array" (Grim), Appendix I: http://web.archive.org/web/20260710174425id_/https://www.grimware.org/doku.php/documentations/devices/gatearray. They are linear in volts, so LUM is their mean weighted by each resistor's conductance [E]; the sync resistor and the follower's load move it by an offset and a scale alone, which the monitor's own knobs take up.
+const LUM_CONDUCTANCES = [1 / 3.3, 1 / 1, 1 / 10],
+  LUM_TOTAL = LUM_CONDUCTANCES[0] + LUM_CONDUCTANCES[1] + LUM_CONDUCTANCES[2]
+
+// What the MONITOR socket's pins carry for one code, from R, G and B as shares
+// of the Gate Array's full output.
+const SIGNALS = {
+  RGB: levels => levels,
+  LUM: function (levels) {
+    let weighted = 0
+
+    for (const [pin, level] of levels.entries()) {
+      weighted += level * LUM_CONDUCTANCES[pin]
+    }
+
+    return weighted / LUM_TOTAL
+  }
+}
 
 const TEXT = new TextDecoder()
 
-export default class Cpc {
-  picture
+export default class Cpc extends Machine {
+  keyMatrix = KEY_MATRIX
 
-  // One entry a matrix position, 1 where the machine holds a key down.
-  keys
+  // CONTROL is a key it reads, and a chord holding it is sent on with the
+  // page's own default left alone.
+  shiftsWithControl = false
+
+  // Full scale stands above the loudest the socket gives, every output of the
+  // sound chip at its top: the 9250 at the top of colophon-emulator's
+  // output_tenths_of_millivolts (src/cpc.c, Couriersud's measurement as MAME
+  // quotes it), which the socket's 22 and 10 parts in 32 leave as it is, risen
+  // from silence, and the less than a tenth a band-limited step overshoots by
+  // [E].
+  fullScale = 10200
 
   // The room a disc is given here, which an image must stand inside.
   discCapacity
 
-  // Whether the machine is switched on. One switched off is not a machine
-  // standing idle: it is gone, and switching on makes another.
-  running = true
-
-  #boot
-  #debt = 0
   #discAt
-  #last
-  #matrix
   #module
-  #pendingReleases = new Set()
-  #presentCount = 0
-  #pressedAt = new Map()
-  #soundAt
-  #ticksPerFrame
-  #ticksPerMillisecond
 
   static async create(signal, { anisotropy, computer, language }) {
     const { versions, boot } = COMPUTERS[computer],
@@ -95,61 +109,17 @@ export default class Cpc {
 
     module.HEAPU8.set(rom, romAt)
     module.HEAPU8.set(amsdos, amsdosAt)
-    module._desk_make_resampler()
     bootMachine()
+    module._desk_make_resampler()
 
     return new Cpc(module, { anisotropy, boot: bootMachine })
   }
 
   constructor(module, { anisotropy, boot }) {
-    const framebufferAt = module._desk_framebuffer(),
-      columns = module._desk_framebuffer_width(),
-      rows = module._desk_framebuffer_height(),
-      // The module's memory never grows — desk.c holds all of it in fixed
-      // storage — so the view taken here stays good for the machine's life.
-      framebuffer = module.HEAPU8.subarray(framebufferAt, framebufferAt + columns * rows),
-      rgb = code => module._desk_rgb(code),
-      matrixAt = module._desk_keyboard(),
-      lines = module._desk_keyboard_lines()
-
-    this.picture = new CpcPicture(framebuffer, { columns, rows, rgb, anisotropy })
-    this.keys = new Array(lines * BITS_A_LINE)
-    this.#matrix = module.HEAPU8.subarray(matrixAt, matrixAt + lines)
+    super(module, { boot, codes: COLOUR_CODES, signals: SIGNALS, anisotropy })
     this.#discAt = module._desk_disc()
-    this.#soundAt = module._desk_sound() / Float32Array.BYTES_PER_ELEMENT
     this.discCapacity = module._desk_disc_capacity()
-    this.#boot = boot
     this.#module = module
-    this.#ticksPerFrame = module._desk_ticks_per_frame()
-    this.#ticksPerMillisecond = module._desk_ticks_per_millisecond()
-    this.#last = performance.now()
-    this.#readKeys()
-  }
-
-  pressKey(key) {
-    this.#pendingReleases.delete(key)
-    this.#pressedAt.set(key, this.#presentCount)
-    this.#module._desk_press(key)
-  }
-
-  // The firmware reads the matrix once a frame, so a key pressed and let go
-  // between two reads was never pressed at all.
-  releaseKey(key) {
-    const seen = this.#presentCount > this.#pressedAt.get(key)
-
-    if (seen) {
-      this.#pressedAt.delete(key)
-      this.#module._desk_release(key)
-    } else {
-      this.#pendingReleases.add(key)
-    }
-  }
-
-  releaseAllKeys() {
-    this.#pressedAt.clear()
-    this.#pendingReleases.clear()
-    this.#module._desk_release_all()
-    this.#readKeys()
   }
 
   // An image with no room for it is never written: it would run past the
@@ -190,105 +160,5 @@ export default class Cpc {
       sentence = heap.subarray(at, end)
 
     return TEXT.decode(sentence)
-  }
-
-  // The socket heard from now on, at the rate given in samples a second.
-  listen(rate) {
-    this.#module._desk_listen(rate)
-  }
-
-  stopListening() {
-    this.#module._desk_stop_listening()
-  }
-
-  setListeningRate(rate) {
-    this.#module._desk_set_listening_rate(rate)
-  }
-
-  // What the socket sounded since it was last heard, its two sides
-  // interleaved, good until the machine next runs.
-  hear() {
-    const samples = this.#module._desk_hear(),
-      start = this.#soundAt
-
-    return this.#module.HEAPF32.subarray(start, start + samples)
-  }
-
-  // The machine's own power, which the disc in its drive outlives.
-  switchOff() {
-    this.running = false
-    this.releaseAllKeys()
-    this.#module._desk_blank_picture()
-    this.picture.refresh()
-  }
-
-  switchOn() {
-    this.running = true
-    this.#debt = 0
-    this.#last = performance.now()
-    this.#boot()
-    this.#readKeys()
-    this.picture.refresh()
-  }
-
-  advance(now) {
-    const off = !this.running
-
-    if (off) {
-      return
-    }
-
-    const owed = (now - this.#last) * this.#ticksPerMillisecond,
-      maximum = MAXIMUM_DEBT_MILLISECONDS * this.#ticksPerMillisecond
-
-    this.#debt = Math.min(this.#debt + owed, maximum)
-    this.#last = now
-
-    let drew = false
-    while (this.#debt > 0) {
-      // A frame's worth of slack past the debt lets the frame standing finish,
-      // and is what tells a retrace from a limit that simply ran out.
-      const limit = Math.ceil(this.#debt) + this.#ticksPerFrame,
-        ticks = this.#module._desk_run_until_retrace(limit)
-
-      this.#debt -= ticks
-      drew = true
-    }
-
-    if (drew) {
-      this.#present()
-    }
-  }
-
-  dispose() {
-    this.picture.dispose()
-  }
-
-  #present() {
-    this.#presentCount++
-    // Read before the waiting releases are let go, so the caps stand on what
-    // the machine held through the frame now reaching the glass: a key tapped
-    // inside one frame is down for exactly that frame.
-    this.#readKeys()
-
-    for (const key of this.#pendingReleases) {
-      this.#pressedAt.delete(key)
-      this.#module._desk_release(key)
-    }
-
-    this.#pendingReleases.clear()
-    this.picture.refresh()
-  }
-
-  #readKeys() {
-    for (let line = 0; line < this.#matrix.length; line++) {
-      const byte = this.#matrix[line]
-
-      for (let bit = 0; bit < BITS_A_LINE; bit++) {
-        const down = (byte & (1 << bit)) == 0
-
-        this.keys[line * BITS_A_LINE + bit] = down ? 1 : 0
-      }
-    }
   }
 }

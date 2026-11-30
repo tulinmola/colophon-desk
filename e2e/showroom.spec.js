@@ -705,7 +705,7 @@ test("a desk that does not start leaves its set-up standing, which says why", as
   await expectDrawnOnStage(page)
 })
 
-test("a desk that does not run here cannot be switched on, and says why, and the 664 and the 6128 can, before their television too", async function ({
+test("a desk that does not run here cannot be switched on, and says why, and the 664, the 6128 and the Spectrums can, before a television too", async function ({
   page
 }) {
   const switchOn = page.getByRole("button", { name: "Switch on" })
@@ -722,6 +722,18 @@ test("a desk that does not run here cannot be switched on, and says why, and the
     await page.getByRole("radio", { name: /KV-1400/u }).check()
     await expect(switchOn).toBeEnabled()
   }
+
+  await page.goto("/?computer=spectrum48")
+  await arrived(page)
+  await expect(switchOn).toBeEnabled()
+
+  await page.goto("/?computer=spectrumplus2")
+  await arrived(page)
+  await page.getByRole("radio", { name: /KV-1400/u }).check()
+  await expect(switchOn).toBeEnabled()
+  await page.getByRole("radio", { name: /CM8833/u }).check()
+  await expect(switchOn).toBeDisabled()
+  await expect(switchOn).toHaveAccessibleDescription("The ZX Spectrum +2 does not run here yet.")
 })
 
 test("a German 664 switched on before its green monitor stands at its desk", async function ({

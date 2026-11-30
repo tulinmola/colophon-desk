@@ -12,8 +12,7 @@ const HERE = fileURLToPath(import.meta.url),
   MACHINE_DIR = resolve(EMULATOR_DIR, "src"),
   HOST_DIR = resolve(ROOT, "emulator"),
   VENDOR_DIR = resolve(ROOT, "src/js/vendor"),
-  EXPORTS = resolve(HOST_DIR, "exports.json"),
-  HOST = resolve(HOST_DIR, "desk.c")
+  EXPORTS = resolve(HOST_DIR, "exports.json")
 
 function git(...args) {
   const output = execFileSync("git", ["-C", EMULATOR_DIR, ...args], { encoding: "utf8" })
@@ -23,17 +22,30 @@ function git(...args) {
 
 // The host is this repository's and the machine is the emulator's, so a
 // commit alone cannot tell two builds apart: a name that outlives an edit to
-// desk.c is a page unable to say which module it is running.
+// the host is a page unable to say which module it is running. Each file is
+// hashed with its name and length, so no two hosts can digest alike by moving
+// text from one file to the next.
+function hostFiles() {
+  const names = readdirSync(HOST_DIR).sort()
+
+  return names.map(name => resolve(HOST_DIR, name))
+}
+
 function hostDigest() {
   const digest = createHash("sha256")
 
-  for (const path of [EXPORTS, HOST]) {
+  for (const path of hostFiles()) {
     const bytes = readFileSync(path)
 
+    digest.update(`${path.slice(HOST_DIR.length)}\0${bytes.length}\0`)
     digest.update(bytes)
   }
 
   return digest.digest("hex").slice(0, 7)
+}
+
+function hostSources() {
+  return hostFiles().filter(path => path.endsWith(".c"))
 }
 
 function machineVersion() {
@@ -80,8 +92,10 @@ execFileSync(
   "emcc",
   [
     ...machineSources(),
-    HOST,
+    ...hostSources(),
     ...machineIncludes(),
+    "-I",
+    HOST_DIR,
     "-std=c99",
     "-Wall",
     "-Wextra",

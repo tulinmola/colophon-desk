@@ -1,4 +1,4 @@
-import { SLOW_WAIT, scene, settled, stand } from "./desk_scene.js"
+import { SLOW_WAIT, pointAt, scene, settled, stand } from "./desk_scene.js"
 import { expect, test } from "@playwright/test"
 
 test("the desk lays a canvas the size of itself", async function ({ page }) {
@@ -209,4 +209,46 @@ test("the machine is heard while its sound is on, and not once it is off", async
 
   await settled(page)
   expect(await deliveries()).toBe(silenced)
+})
+
+// The 48K's supply in the whole desk's view, as a fraction of the canvas, and
+// then in the power's own view, which the first press carries the eye to.
+const SUPPLY = { x: 0.699, y: 0.715 },
+  SUPPLY_CLOSE = { x: 0.574, y: 0.59 }
+
+test("a 48K has no drive to look at, and its supply is pressed for its power, which comes back when pressed again", async function ({
+  page
+}) {
+  const allowed = SLOW_WAIT.timeout * 4
+
+  test.setTimeout(allowed)
+
+  const desk = page.locator("colophon-desk"),
+    whole = desk.getByRole("button", { name: "The whole desk" }),
+    turnOff = page.locator("dialog[name='power'] button[value='off']")
+
+  await page.route("**/desk.html", async function (route) {
+    const response = await route.fetch(),
+      markup = await response.text(),
+      body = markup.replace(
+        'computer="cpc6128" monitor="ctm644"',
+        'computer="spectrum48" television="kv1400"'
+      )
+
+    return route.fulfill({ response, body })
+  })
+  await page.goto("/desk.html")
+  await expect(desk.getByRole("button", { name: "The television" })).toBeVisible(SLOW_WAIT)
+  await expect(desk.getByRole("button", { name: "The disc drive" })).toBeHidden()
+
+  const supply = await pointAt(page, SUPPLY)
+
+  await page.mouse.click(supply.x, supply.y)
+  await turnOff.click()
+  await expect(whole).toHaveAttribute("aria-pressed", "false")
+
+  const close = await pointAt(page, SUPPLY_CLOSE)
+
+  await page.mouse.click(close.x, close.y)
+  await expect(whole).toHaveAttribute("aria-pressed", "true")
 })

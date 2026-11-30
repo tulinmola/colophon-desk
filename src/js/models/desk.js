@@ -1,13 +1,16 @@
 import { Box3, Scene, Vector3 } from "three/webgpu"
+import { Cpc, Spectrum } from "../emulator"
 import { Amplifier } from "../sound"
 import COMPUTERS from "../computers"
 import CameraRig from "./camera_rig"
-import { Cpc } from "../emulator"
 import Disc from "./disc"
 import GlassTop from "./glass_top"
+import Lm1889 from "./lm1889"
 import Model from "./model"
 import Modulator from "./modulator"
+import PIECES from "../pieces"
 import Receiver from "./receiver"
+import Tea2000 from "./tea2000"
 import { arrange } from "./arrangement"
 import boundsOf from "./bounds_of"
 import { loadHandwriting } from "./handwriting"
@@ -19,16 +22,29 @@ const GAP = 0.03,
 // No source here gives the colour of a lamp alight, and the lenses were sampled with the computer standing off, so a lamp glowing in its lens's own hue, and how brightly, are both guesses.
 const LAMP_GLOW = 1
 
-// The computers the desk runs, each with the displays whose glass it draws the
-// picture on.
+// The computers the desk runs, each by the machine that runs it, what puts its
+// picture on a television's aerial, the disc that lies before its drive where
+// it has one, and the displays whose glass it draws the picture on.
 const RUNNING = {
-  cpc664: ["ctm644", "gt65", "kv1400"],
-  cpc6128: ["ctm644", "gt65", "kv1400"]
+  cpc664: {
+    machine: Cpc,
+    aerial: Modulator,
+    disc: "cf2",
+    displays: ["ctm644", "gt65", "kv1400"]
+  },
+  cpc6128: {
+    machine: Cpc,
+    aerial: Modulator,
+    disc: "cf2",
+    displays: ["ctm644", "gt65", "kv1400"]
+  },
+  spectrum48: { machine: Spectrum, aerial: Lm1889, displays: ["kv1400"] },
+  spectrumplus2: { machine: Spectrum, aerial: Tea2000, displays: ["kv1400"] }
 }
 
 // The desk switched on: the computer running, its picture on the glass, its
-// sound heard, and a disc lying before the drive, all seen by a camera the
-// reader turns.
+// sound heard, and a disc lying before its drive where it has one, all seen by
+// a camera the reader turns.
 export default class Desk {
   scene = new Scene()
   disc = null
@@ -40,27 +56,28 @@ export default class Desk {
   #amplifier
   #aspect = null
   #computer
-  #driveLens
+  #driveLens = null
   #glass
   #name
   #pieces = []
-  #powerLens
+  #powerLens = null
   #rig = new CameraRig()
 
-  // Between the machine and a television: its modulator's encoder and the
-  // set's receiver, or nothing before a monitor.
+  // Between the machine and a television: the encoder that puts its picture
+  // on the aerial and the set's receiver, or nothing before a monitor.
   #signalPath = []
 
   static runs(computer, display) {
-    const displays = RUNNING[computer] ?? []
+    const displays = RUNNING[computer]?.displays ?? []
 
     return displays.includes(display)
   }
 
-  // The pieces come by their kind, as monitor, television or recorder, each
-  // named as its model is; a computer with no aerial output of its own stands
-  // before a television with its modulator. The signal, where given, stops the
-  // machine's firmware being fetched for a desk no longer wanted.
+  // The pieces come by their kind, as monitor, television, recorder or
+  // joystick, each named as its model is; a computer with no aerial output of its own stands
+  // before a television with its modulator, and one with a power supply of its
+  // own stands with it whatever else is chosen. The signal, where given, stops
+  // the machine's firmware being fetched for a desk no longer wanted.
   async load({ computer, language, pieces }, { anisotropy, studio, signal }) {
     const { monitor, television } = pieces,
       both = monitor != null && television != null,
@@ -79,27 +96,31 @@ export default class Desk {
 
     // The computer's keys go down as the machine holds them, so the models
     // wait on the machine, and a machine that never starts loads none.
-    const machine = await Cpc.create(signal, { anisotropy, computer, language }),
-      { modulator } = COMPUTERS.find(each => each.name == computer),
-      standing = television == null ? pieces : { ...pieces, modulator },
+    const running = RUNNING[computer],
+      machine = await running.machine.create(signal, { anisotropy, computer, language }),
+      { modulator, alongside = [] } = COMPUTERS.find(each => each.name == computer),
+      fed = television == null || modulator == null ? {} : { modulator },
+      supplies = Object.fromEntries(alongside.map(each => [PIECES[each].kind, each])),
+      standing = { ...pieces, ...fed, ...supplies },
       kinds = Object.keys(standing),
       loadingPieces = Object.values(standing).map(name =>
         Model.load(name, { anisotropy, language })
       ),
+      loadingDisc =
+        running.disc == null ? null : this.#loadDisc(running.disc, { anisotropy, language }),
       loading = [
         Model.load(computer, { anisotropy, keys: machine.keys, language }),
-        Model.load("cf2", { anisotropy, language }),
         Promise.all(loadingPieces),
-        loadHandwriting()
+        loadingDisc
       ],
-      [model, disc, models] = await Promise.all(loading),
+      [model, models, disc] = await Promise.all(loading),
       byKind = {}
 
     for (const [index, kind] of kinds.entries()) {
       byKind[kind] = models[index]
     }
 
-    const shown = this.#signalled(machine, displayKind, anisotropy),
+    const shown = this.#signalled(machine, running.aerial, displayKind, anisotropy),
       screen = byKind[displayKind].showPicture(shown)
 
     arrange(model, byKind)
@@ -110,11 +131,20 @@ export default class Desk {
     this.#name = computer
     this.#pieces = models
     this.#wireLamps(model)
-    this.#layDisc(model, disc)
     this.scene.add(model, ...models)
+
+    if (disc) {
+      this.#layDisc(model, disc)
+    }
+
     this.#layGlass()
     studio.light(this.scene)
-    this.#rig.use({ computer: model, display: byKind[displayKind], pieces: models })
+    this.#rig.use({
+      computer: model,
+      display: byKind[displayKind],
+      pieces: models,
+      power: this.#powerOf(model, byKind.supply)
+    })
     this.#amplifier = new Amplifier(machine)
   }
 
@@ -145,15 +175,26 @@ export default class Desk {
     return this.#rig.pick(pointer)
   }
 
-  // The machine's own power, and the lamp that shows it.
+  // The views the computer has parts for.
+  get viewNames() {
+    return this.#rig.viewNames
+  }
+
+  // The machine's own power, and the lamp that shows it where it has one.
   switchOn() {
     this.machine.switchOn()
-    this.#powerLens.emissiveIntensity = LAMP_GLOW
+
+    if (this.#powerLens) {
+      this.#powerLens.emissiveIntensity = LAMP_GLOW
+    }
   }
 
   switchOff() {
     this.machine.switchOff()
-    this.#powerLens.emissiveIntensity = 0
+
+    if (this.#powerLens) {
+      this.#powerLens.emissiveIntensity = 0
+    }
   }
 
   // The machine runs whatever it is owed before its picture is drawn.
@@ -163,11 +204,13 @@ export default class Desk {
     machine.advance(now)
     this.#amplifier.advance()
     this.#rig.advance(now)
-    this.disc.advance(now)
+    this.disc?.advance(now)
 
-    const inUse = machine.driveInUse()
+    if (this.#driveLens) {
+      const inUse = machine.driveInUse()
 
-    this.#driveLens.emissiveIntensity = inUse ? LAMP_GLOW : 0
+      this.#driveLens.emissiveIntensity = inUse ? LAMP_GLOW : 0
+    }
 
     return true
   }
@@ -195,7 +238,7 @@ export default class Desk {
     this.#rig.dispose()
     this.machine.dispose()
     this.#computer.dispose()
-    this.disc.dispose()
+    this.disc?.dispose()
     this.#glass.dispose()
 
     for (const piece of this.#pieces) {
@@ -208,15 +251,15 @@ export default class Desk {
   }
 
   // A monitor is shown the machine's own picture; a television what its
-  // receiver makes of the aerial the modulator gives it.
-  #signalled(machine, displayKind, anisotropy) {
+  // receiver makes of the aerial it is given.
+  #signalled(machine, Aerial, displayKind, anisotropy) {
     const monitored = displayKind == "monitor"
 
     if (monitored) {
       return machine.picture
     }
 
-    const aerial = new Modulator(machine.picture),
+    const aerial = new Aerial(machine.picture),
       received = new Receiver(aerial, { anisotropy })
 
     this.#signalPath = [aerial, received]
@@ -224,20 +267,61 @@ export default class Desk {
     return received
   }
 
-  // Both lamps are cut from one material in the model, so the drive's takes a
-  // copy of its own before either is lit.
+  // The lamps the computer has: a CPC's power and drive lamps, a +2's power
+  // lamp, and none on a 48K. A CPC's two are cut from one material in the
+  // model, so the drive's takes a copy of its own before either is lit.
   #wireLamps(model) {
     const power = model.getObjectByName("power-lamp"),
-      drive = model.getObjectByName("drive-lamp"),
-      lens = drive.material.clone()
+      drive = model.getObjectByName("drive-lamp")
 
-    drive.material = lens
-    power.material.emissive.copy(power.material.color)
-    power.material.emissiveIntensity = LAMP_GLOW
-    lens.emissive.copy(lens.color)
-    lens.emissiveIntensity = 0
-    this.#driveLens = lens
-    this.#powerLens = power.material
+    if (power) {
+      power.material.emissive.copy(power.material.color)
+      power.material.emissiveIntensity = LAMP_GLOW
+      this.#powerLens = power.material
+    }
+
+    if (drive) {
+      const lens = drive.material.clone()
+
+      drive.material = lens
+      lens.emissive.copy(lens.color)
+      lens.emissiveIntensity = 0
+      this.#driveLens = lens
+    }
+  }
+
+  // What the reader presses to switch the machine off and on. A Spectrum has
+  // no switch: a 48K, "to turn it on you just connect it to the power supply"
+  // [A], ZX Spectrum Introduction, ch. 1: https://worldofspectrum.org/ZXSpectrumIntroduction/chapter_one.html,
+  // and a +2 at its supply's socket, when "The ON indicator lamp … should
+  // illuminate" [A], its user manual, ch. 2: https://archive.org/download/sinclair-zx-spectrum-plus-2-manual/Sinclair-ZX-Spectrum-Plus-2-Manual.pdf.
+  // So its supply is pressed, for the plug it pulls. A CPC's POWER switch is
+  // not wired, and the badge its power lamp shows through, and the lamp, are
+  // pressed instead: a liberty and not the machine. The badge lies in the rear
+  // strip's top; only that face is framed, and the lamp stands inside its
+  // footprint.
+  #powerOf(model, supply) {
+    if (supply) {
+      const face = boundsOf(supply)
+
+      return { parts: [supply], face }
+    }
+
+    const badge = model.getObjectByName("badge"),
+      lamp = model.getObjectByName("power-lamp"),
+      face = boundsOf(badge)
+
+    face.min.y = face.max.y
+
+    return { parts: [badge, lamp], face }
+  }
+
+  // A disc's label is written in a hand whose font comes with it.
+  async #loadDisc(name, { anisotropy, language }) {
+    const loading = [Model.load(name, { anisotropy, language }), loadHandwriting()],
+      [disc] = await Promise.all(loading)
+
+    return disc
   }
 
   #layDisc(model, disc) {

@@ -1,28 +1,23 @@
-import {
-  Color,
-  MeshBasicNodeMaterial,
-  QuadMesh,
-  RenderTarget,
-  SRGBColorSpace,
-  WebGPURenderer
-} from "three/webgpu"
+import { MeshBasicNodeMaterial, QuadMesh, RenderTarget, WebGPURenderer } from "three/webgpu"
+import { float, select, uv, vec3 } from "three/tsl"
 
 // A character is eight lines of eight pixels, a byte a line from the top, bit 7
 // the leftmost [A], SOFT 968, TXT GET MATRIX:
-// https://archive.org/details/SOFT968TheAmstrad6128FirmwareManual. The
-// firmware keeps them in its lower ROM from &3800 [E], read on its image.
-const MATRICES_AT = 0x3800,
-  SIDE = 8
+// https://archive.org/details/SOFT968TheAmstrad6128FirmwareManual, and a
+// Spectrum's are kept the same way [E], read on its image.
+const SIDE = 8
 
 const PRINTABLE = { from: 0x20, to: 0x7e }
 
 const CHANNEL_MAX = 0xff
 
-function charactersOf(image) {
+// The firmware's characters by their matrices, each kept from the address
+// given for character 0.
+function charactersOf(image, matrices) {
   const known = new Map()
 
   for (let code = PRINTABLE.from; code <= PRINTABLE.to; code++) {
-    const at = MATRICES_AT + code * SIDE,
+    const at = matrices + code * SIDE,
       matrix = image.subarray(at, at + SIDE),
       key = matrix.join(),
       letter = String.fromCharCode(code)
@@ -33,27 +28,24 @@ function charactersOf(image) {
   return known
 }
 
-// The picture laid white where the pen's code is and black elsewhere, read
-// back one sample a texel, a true where it is lit.
-async function penOf(picture, pen) {
+// The raster read back one sample a texel, a true where one of the pens' codes
+// is.
+async function penOf(picture, pens) {
   const renderer = new WebGPURenderer({ antialias: false }),
     material = new MeshBasicNodeMaterial(),
     quad = new QuadMesh(material),
     { columns, lines } = picture,
     target = new RenderTarget(columns, lines, { depthBuffer: false }),
-    penLevels = picture.levelsOf(pen).join()
-
-  function light(levels) {
-    const lit = levels.join() == penLevels ? 1 : 0
-
-    return new Color(lit, lit, lit)
-  }
+    at = uv(),
+    column = at.x.mul(columns).floor().toInt(),
+    row = at.y.mul(lines).floor().toInt(),
+    code = picture.codeAt(column, row),
+    penned = pens.map(pen => code.equal(pen)).reduce((either, other) => either.or(other)),
+    lit = select(penned, float(1), float(0))
 
   await renderer.init()
-  picture.feed("RGB", light)
-  material.colorNode = picture.node
+  material.colorNode = vec3(lit)
   material.toneMapped = false
-  target.texture.colorSpace = SRGBColorSpace
   renderer.setRenderTarget(target)
   quad.render(renderer)
   renderer.setRenderTarget(null)
@@ -63,10 +55,10 @@ async function penOf(picture, pen) {
 
   // A readback starts at the bottom of a target and ends at its top.
   for (let line = 0; line < lines; line++) {
-    for (let column = 0; column < columns; column++) {
-      const texel = (lines - 1 - line) * columns + column
+    for (let sample = 0; sample < columns; sample++) {
+      const texel = (lines - 1 - line) * columns + sample
 
-      inked[line * columns + column] = pixels[texel * 4] > CHANNEL_MAX / 2
+      inked[line * columns + sample] = pixels[texel * 4] > CHANNEL_MAX / 2
     }
   }
 
@@ -77,29 +69,16 @@ async function penOf(picture, pen) {
   return inked
 }
 
-// What a machine standing at its prompt shows in the pen's code, a string a
-// line from the top of its picture down to the cursor's, read against the
-// characters of the firmware image given. The cursor, the last cell and the
-// one lit whole, says where the cells stand and how wide a pixel is; a cell
-// matching no printable character reads as a space.
-export default async function readText(picture, image, pen) {
-  const { columns } = picture,
-    inked = await penOf(picture, pen),
-    known = charactersOf(image),
-    last = inked.lastIndexOf(true),
-    bottom = Math.floor(last / columns),
-    left = inked.indexOf(true, bottom * columns),
-    beyond = inked.indexOf(false, left),
-    width = beyond - left,
-    pixel = width / SIDE,
-    first = left - bottom * columns,
-    top = bottom - SIDE + 1,
+// The cells laid from one corner, a string a row of them, a cell matching no
+// printable character reading as a space.
+function cellsFrom(inked, { columns, lines, known, pixel, left, top }) {
+  const width = SIDE * pixel,
     read = []
 
-  for (let line = top % SIDE; line < top; line += SIDE) {
+  for (let line = top; line + SIDE <= lines; line += SIDE) {
     let text = ""
 
-    for (let column = first; column + width <= columns; column += width) {
+    for (let column = left; column + width <= columns; column += width) {
       const matrix = []
 
       for (let row = 0; row < SIDE; row++) {
@@ -120,10 +99,41 @@ export default async function readText(picture, image, pen) {
       text += known.get(key) ?? " "
     }
 
-    const shown = text.trimEnd()
-
-    read.push(shown)
+    read.push(text.trimEnd())
   }
 
   return read
+}
+
+// Letters and digits only: the edge of a black band reads as a run of
+// underscores wherever the cells straddle it.
+function lettersIn(rows) {
+  const letters = rows.join("").match(/[A-Za-z0-9]/gu) ?? []
+
+  return letters.length
+}
+
+// What a machine shows in the pens' codes, a string a row of cells from the
+// top of its picture down, read against the characters of the firmware image
+// given, kept from the address given for character 0, at the width of a pixel
+// in samples. The cells stand wherever the most characters are read.
+export default async function readText(picture, image, { pens, matrices, pixel }) {
+  const { columns, lines } = picture,
+    inked = await penOf(picture, pens),
+    known = charactersOf(image, matrices)
+
+  let best = []
+
+  for (let top = 0; top < SIDE; top++) {
+    for (let left = 0; left < SIDE * pixel; left++) {
+      const rows = cellsFrom(inked, { columns, lines, known, pixel, left, top }),
+        better = lettersIn(rows) > lettersIn(best)
+
+      if (better) {
+        best = rows
+      }
+    }
+  }
+
+  return best
 }

@@ -1,11 +1,12 @@
 // Amstrad's permission is what these are fetched under, and the reader's own
 // browser is what fetches them, so nothing here is ever distributed with the
-// desk. Cliff Lawson answered for the ROMs in August 1999 and cross-posted the
-// reply to comp.sys.amstrad.8bit "because it applies equally well to all the
-// CPC stuff": the copyright messages stay intact, Amstrad's copyright is
-// acknowledged, and nobody charges. It does not reach everything — the CPC
-// firmware is also Locomotive Software's, a separate permission nobody has
-// sought, and AMSDOS carries no copyright message for the first term to keep.
+// desk. Cliff Lawson answered for the Spectrum ROMs on comp.sys.sinclair in
+// August 1999 and cross-posted the reply to comp.sys.amstrad.8bit "because it
+// applies equally well to all the CPC stuff": the copyright messages stay
+// intact, Amstrad's copyright is acknowledged, and nobody charges. It does not
+// reach everything — the CPC firmware is also Locomotive Software's, a
+// separate permission nobody has sought, and AMSDOS carries no copyright
+// message for the first term to keep.
 // The full record is the emulator's own tools/fetch-roms.sh.
 // https://worldofspectrum.net/app/themes/wosc-classic/static/legacy/amstrad-roms.txt
 //
@@ -41,6 +42,35 @@ const IMAGES = {
     sha256: "8ec2639be145d242d18c02f5ed9eaa52c7d4c40b49dc672755200c3be701abf7",
     parts: [
       "https://raw.githubusercontent.com/ha1tch/zenzx/778e8b3b3999de401d65fbd112814a98ea3b4e02/rom/cpc6128-french.rom"
+    ]
+  },
+  // Sinclair's 48K firmware, from zenzx's copy at the commit the French 6128's
+  // image is taken from, the same bytes the emulator's own tools/fetch-roms.sh
+  // pins from Fuse: https://github.com/ha1tch/zenzx
+  spectrum48: {
+    sha256: "d55daa439b673b0e3f5897f99ac37ecb45f974d1862b4dadb85dec34af99cb42",
+    parts: [
+      "https://raw.githubusercontent.com/ha1tch/zenzx/778e8b3b3999de401d65fbd112814a98ea3b4e02/rom/48.rom"
+    ]
+  },
+  // The +2's one chip of two ROMs, Amstrad's revision of the 128's and then
+  // its 48K one, joined from zenzx's copies of the same bytes the emulator's
+  // tools/fetch-roms.sh pins from Fuse.
+  spectrumplus2: {
+    sha256: "dae0690d8b433ea22b76b62520341f784071dbde0d02f50af0e3fd20fc6bca4a",
+    parts: [
+      "https://raw.githubusercontent.com/ha1tch/zenzx/778e8b3b3999de401d65fbd112814a98ea3b4e02/rom/plus2-0.rom",
+      "https://raw.githubusercontent.com/ha1tch/zenzx/778e8b3b3999de401d65fbd112814a98ea3b4e02/rom/plus2-1.rom"
+    ]
+  },
+  // The Spanish +2's, whose 128K menus were translated [D],
+  // https://www.sinclaircollection.site/?page_id=6303: "Carg. cinta" and
+  // "Calculadora" stand in its menu [E], read on the image zenzx keeps.
+  spectrumplus2es: {
+    sha256: "02f9cd74a3f768e60709287999d9c251288afffd796a3985f1cf840045d31f68",
+    parts: [
+      "https://raw.githubusercontent.com/ha1tch/zenzx/778e8b3b3999de401d65fbd112814a98ea3b4e02/rom/plus2-spanish-0.rom",
+      "https://raw.githubusercontent.com/ha1tch/zenzx/778e8b3b3999de401d65fbd112814a98ea3b4e02/rom/plus2-spanish-1.rom"
     ]
   },
   // The ROM the disc interface brings, from Caprice32's copy of Amstrad's

@@ -12,4 +12,11 @@ const LINE = 64e-6
 const U_WEIGHT = 0.493,
   V_WEIGHT = 0.877
 
-export { LINE, SUBCARRIER, U_WEIGHT, V_WEIGHT }
+// "E′Y = 0.299 E′R + 0.587 E′G + 0.114 E′B", Table 2 item 2.4.
+const LUMA = [0.299, 0.587, 0.114]
+
+// The burst's peak to peak is "3/7 of difference between blanking level and
+// peak white-level", Table 2 item 2.15: its swing either way, against white.
+const BURST = 3 / 14
+
+export { BURST, LINE, LUMA, SUBCARRIER, U_WEIGHT, V_WEIGHT }

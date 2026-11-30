@@ -19,12 +19,23 @@ const MILLIMETRES = 0.001
 // guess, and the knob on the page is the whole of what stands behind it.
 const KEY_TRAVEL = 3
 
+function addedAt(key, entries) {
+  const shift = attribute("_SHIFT", "float"),
+    added = shift.notEqual(key),
+    places = entries / 2
+
+  return key.add(select(added, places, 0))
+}
+
 export default class KeycapMaterial extends MeshStandardNodeMaterial {
   static settings() {
     return { keyTravel: uniform(KEY_TRAVEL) }
   }
 
-  constructor(keycap, atlas, keys, settings) {
+  // A keyboard whose keys carry a shift, as the +2's do, holds a key closing
+  // a shift with its own place after every place, apart from the key whose
+  // place it shares.
+  constructor(keycap, atlas, keys, settings, shifting) {
     const { color, roughness, metalness } = keycap
 
     super({ color, roughness, metalness })
@@ -46,7 +57,8 @@ export default class KeycapMaterial extends MeshStandardNodeMaterial {
 
     if (pressable) {
       const key = attribute("_KEY", "float"),
-        held = uniformArray(keys, "float").element(key.toInt()),
+        at = shifting ? addedAt(key, keys.length) : key,
+        held = uniformArray(keys, "float").element(at.toInt()),
         sunk = settings.keyTravel.mul(held).mul(MILLIMETRES)
 
       this.positionNode = positionLocal.sub(vec3(0, sunk, 0))

@@ -30,11 +30,6 @@ const GLIDE = 0.92
 
 const DRIVE_PARTS = ["drive", "drive-lamp", "drive-plate", "eject-button"]
 
-// Neither the computer's POWER switch nor the display's own is wired. Until
-// one is, the badge the power lamp shows through, and the lamp, are what the
-// reader presses. That is a liberty and not the machine.
-const POWER_PARTS = ["badge", "power-lamp"]
-
 function cornersOf({ min, max }) {
   const corners = []
 
@@ -105,8 +100,9 @@ export default class CameraRig {
   }
 
   // The whole desk is everything standing on it, the display among the
-  // pieces.
-  use({ computer, display, pieces }) {
+  // pieces; the power is the parts the reader presses for it, and the face
+  // framed to watch them.
+  use({ computer, display, pieces, power }) {
     const glass = display.getObjectByName("screen"),
       drive = computer.getObjectByName("drive"),
       leadsTo = this.#leadsTo
@@ -120,50 +116,50 @@ export default class CameraRig {
     const set = new Box3().setFromObject(computer).expandByObject(display),
       whole = set.clone(),
       screen = new Box3().setFromObject(glass),
-      driveFace = new Box3().setFromObject(drive)
+      views = new Map([
+        ["desk", { subject: whole, ...DESK_VIEW }],
+        ["set", { subject: set, ...SET_VIEW }],
+        ["display", { subject: screen, ...DISPLAY_VIEW }],
+        ["power", { subject: power.face, ...POWER_VIEW }]
+      ])
 
     for (const piece of pieces) {
       whole.expandByObject(piece)
     }
 
-    // The drive runs deep into the machine; only its face, at the front, is framed.
-    driveFace.min.z = driveFace.max.z
-
     display.traverse(part => leadsTo.set(part, "display"))
 
-    for (const name of DRIVE_PARTS) {
-      const part = computer.getObjectByName(name)
-
-      part.traverse(piece => leadsTo.set(piece, "drive"))
-    }
-
-    for (const name of POWER_PARTS) {
-      const part = computer.getObjectByName(name)
-
+    for (const part of power.parts) {
       part.traverse(piece => leadsTo.set(piece, "power"))
     }
 
-    // The badge lies in the rear strip's top; only that face is framed, and the
-    // lamp stands inside its footprint.
-    const plate = computer.getObjectByName("badge"),
-      badge = new Box3().setFromObject(plate)
+    // The drive runs deep into the machine; only its face, at the front, is
+    // framed.
+    if (drive) {
+      const driveFace = new Box3().setFromObject(drive)
 
-    badge.min.y = badge.max.y
+      driveFace.min.z = driveFace.max.z
+      views.set("drive", { subject: driveFace, ...DRIVE_VIEW })
 
-    this.#models = [computer, display]
-    this.#views = new Map([
-      ["desk", { subject: whole, ...DESK_VIEW }],
-      ["set", { subject: set, ...SET_VIEW }],
-      ["display", { subject: screen, ...DISPLAY_VIEW }],
-      ["drive", { subject: driveFace, ...DRIVE_VIEW }],
-      ["power", { subject: badge, ...POWER_VIEW }]
-    ])
+      for (const name of DRIVE_PARTS) {
+        const part = computer.getObjectByName(name)
+
+        part.traverse(piece => leadsTo.set(piece, "drive"))
+      }
+    }
+
+    this.#models = [computer, ...pieces]
+    this.#views = views
 
     const pose = this.#standingFor("desk")
 
     this.view = "desk"
     this.#boundRetreat()
     this.#stand(pose)
+  }
+
+  get viewNames() {
+    return Array.from(this.#views.keys())
   }
 
   // A drag on the element given turns the camera, and a wheel or a pinch

@@ -194,10 +194,11 @@ export default class Model extends Group {
       { legends, languages } = keycap.userData,
       { print: atlas, language } = await this.#load(legends, keycap.userData),
       settings = KeycapMaterial.settings(),
+      shifting = keycap.geometry.hasAttribute("_SHIFT"),
       byPlastic = Map.groupBy(keycaps, lettered => lettered.material)
 
     for (const [plastic, caps] of byPlastic) {
-      const material = new KeycapMaterial(plastic, atlas, keys, settings)
+      const material = new KeycapMaterial(plastic, atlas, keys, settings, shifting)
 
       for (const lettered of caps) {
         lettered.material = material

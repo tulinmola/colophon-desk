@@ -1,8 +1,10 @@
 [
   "_desk_amsdos",
   "_desk_blank_picture",
-  "_desk_boot_cpc664",
   "_desk_boot_cpc6128",
+  "_desk_boot_cpc664",
+  "_desk_boot_spectrum48",
+  "_desk_boot_spectrumplus2",
   "_desk_disc",
   "_desk_disc_capacity",
   "_desk_disc_problem",
@@ -13,7 +15,6 @@
   "_desk_framebuffer_width",
   "_desk_hear",
   "_desk_insert_disc",
-  "_desk_keyboard",
   "_desk_keyboard_lines",
   "_desk_listen",
   "_desk_make_resampler",
@@ -25,7 +26,8 @@
   "_desk_run_until_retrace",
   "_desk_set_listening_rate",
   "_desk_sound",
+  "_desk_sound_channels",
   "_desk_stop_listening",
   "_desk_ticks_per_frame",
-  "_desk_ticks_per_millisecond"
+  "_desk_ticks_per_second"
 ]

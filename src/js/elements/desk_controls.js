@@ -1,6 +1,6 @@
-import { KEY_MATRIX, discsIn } from "../emulator"
 import Element from "./element"
 import { Vector2 } from "three/webgpu"
+import { discsIn } from "../emulator"
 import html from "../html"
 
 // A pointer that travels further than this, in CSS pixels, between going down
@@ -129,14 +129,21 @@ class DeskControlsElement extends Element {
   }
 
   // The views shown follow the eye wherever the hand takes it, and wherever
-  // the controls send it.
+  // the controls send it; a view the computer has no parts for is not offered.
   use(desk) {
-    const { displayKind } = desk,
+    const { displayKind, viewNames } = desk,
       set = this.#menu.querySelector("[data-view='set']"),
       display = this.#menu.querySelector("[data-view='display']")
 
     set.title = `The computer and ${displayKind}`
     display.title = `The ${displayKind}`
+
+    for (const button of this.#menu.querySelectorAll("button")) {
+      const offered = viewNames.includes(button.dataset.view)
+
+      button.parentElement.hidden = !offered
+    }
+
     this.#desk = desk
     desk.turnFrom(this.#surface, () => this.#showViews())
     this.#soundButton.setAttribute("aria-pressed", String(desk.heard))
@@ -528,7 +535,7 @@ class DeskControlsElement extends Element {
   // A release is never withheld. A key let go of while a modifier happens to
   // be down is still let go of, and a press left standing repeats for ever.
   onKeyUp(event) {
-    const keys = KEY_MATRIX[event.code],
+    const keys = this.#desk.machine.keyMatrix[event.code],
       wasHeld = this.#heldByCode.delete(event.code)
 
     if (wasHeld) {
@@ -541,8 +548,8 @@ class DeskControlsElement extends Element {
     this.#desk.machine.releaseAllKeys()
   }
 
-  // A switch two browser keys close is still closed while either is down:
-  // SHIFT and CONTROL are each one position under two keys.
+  // A key two browser keys press is still held while either is down: SHIFT
+  // and CONTROL are each one key under two.
   #letGo(keys) {
     const stillHeld = new Set()
 
@@ -562,7 +569,8 @@ class DeskControlsElement extends Element {
   // Only a key pressed on the controls themselves reaches the machine: one
   // pressed on a button among them, or in a dialog, is the page's.
   #takeKeys(event) {
-    const keys = KEY_MATRIX[event.code],
+    const { machine } = this.#desk,
+      keys = machine.keyMatrix[event.code],
       systemChord = event.metaKey || event.altKey,
       onTheDesk = event.target == this,
       reaches = onTheDesk && Boolean(keys) && !systemChord
@@ -571,11 +579,11 @@ class DeskControlsElement extends Element {
       return null
     }
 
-    // CONTROL is a key this machine reads, so a chord holding it is sent on
-    // with the page's own default left alone.
-    const heldWithControl = event.ctrlKey
+    // A chord holding CONTROL is the page's as well, unless CONTROL is one of
+    // the machine's shifts.
+    const sharedWithPage = event.ctrlKey && !machine.shiftsWithControl
 
-    if (!heldWithControl) {
+    if (!sharedWithPage) {
       event.preventDefault()
     }
 

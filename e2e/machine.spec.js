@@ -27,8 +27,16 @@ const FIRMWARE_COLOURS = [
 
 // A stream writes in ink 1 at start-up [A], SOFT 968 §4.3, and ink 1 starts as
 // colour 24 [A], Appendix V:
-// https://archive.org/details/SOFT968TheAmstrad6128FirmwareManual
-const PEN = FIRMWARE_COLOURS[24]
+// https://archive.org/details/SOFT968TheAmstrad6128FirmwareManual. The
+// firmware keeps its characters from &3800 [E], read on its image, and starts
+// in mode 1, two samples a pixel.
+const CPC_TEXT = { pens: [FIRMWARE_COLOURS[24]], matrices: 0x3800, pixel: 2 }
+
+// A Spectrum writes in black ink, samples 0 and 8, bright or not, from its 48K
+// ROM's characters, which start from 0x3D00 with the space [E], read on its
+// image, a sample a pixel; the +2's 48K ROM is its chip's second half.
+const SPECTRUM_TEXT = { pens: [0, 8], matrices: 0x3c00, pixel: 1 },
+  PLUS2_TEXT = { ...SPECTRUM_TEXT, matrices: 0x4000 + 0x3c00 }
 
 function readPicture(page, frames, screen) {
   return page.evaluate(
@@ -94,24 +102,23 @@ test("an image once fetched is kept, and answers when its sources do not", async
   expect(kept.length).toBe(CPC6128_BYTES)
 })
 
-// The first line a machine shows once it stands at its prompt, read against
-// the characters of the firmware image named.
-function firstLineOf(page, computer, language, image) {
+// The lines a machine shows once it stands at its prompt, read against the
+// characters of the firmware image named.
+function linesOf(page, computer, language, image, text) {
   return page.evaluate(
-    async function ([machineUrl, textUrl, firmwareUrl, chosen, inLanguage, named, pen]) {
+    async function ([machineUrl, textUrl, firmwareUrl, chosen, inLanguage, named, reading]) {
       const { default: machineAtPrompt } = await import(machineUrl),
         { default: readText } = await import(textUrl),
         { default: fetchFirmware } = await import(firmwareUrl),
-        { cpc } = await machineAtPrompt(chosen, inLanguage),
+        { machine } = await machineAtPrompt(chosen, inLanguage),
         firmware = await fetchFirmware(named),
-        lines = await readText(cpc.picture, firmware, pen),
-        first = lines.find(line => line != "")
+        lines = await readText(machine.picture, firmware, reading)
 
-      cpc.dispose()
+      machine.dispose()
 
-      return first.trim()
+      return lines.map(line => line.trim()).filter(line => line != "")
     },
-    [`/@fs${MACHINE_PROBE}`, `/@fs${TEXT_PROBE}`, FIRMWARE, computer, language, image, PEN]
+    [`/@fs${MACHINE_PROBE}`, `/@fs${TEXT_PROBE}`, FIRMWARE, computer, language, image, text]
   )
 }
 
@@ -120,11 +127,130 @@ test("a 664 starts up its own firmware, under the name of the maker it was sold 
 }) {
   await blank(page)
 
-  const english = await firstLineOf(page, "cpc664", "en", "cpc664"),
-    german = await firstLineOf(page, "cpc664", "de", "cpc664")
+  const [english] = await linesOf(page, "cpc664", "en", "cpc664", CPC_TEXT),
+    [german] = await linesOf(page, "cpc664", "de", "cpc664", CPC_TEXT)
 
   expect(english).toBe("Amstrad 64K Microcomputer  (v2)")
   expect(german).toBe("Schneider 64K Microcomputer  (v2)")
+})
+
+test("a 48K starts up its own firmware, Sinclair's", async function ({ page }) {
+  await blank(page)
+
+  const lines = await linesOf(page, "spectrum48", "en", "spectrum48", SPECTRUM_TEXT)
+
+  expect(lines).toEqual(["1982 Sinclair Research Ltd"])
+})
+
+test("a +2 starts up at its menu, in Spanish where it was sold in Spain", async function ({
+  page
+}) {
+  await blank(page)
+
+  const english = await linesOf(page, "spectrumplus2", "en", "spectrumplus2", PLUS2_TEXT),
+    spanish = await linesOf(page, "spectrumplus2", "es", "spectrumplus2es", PLUS2_TEXT)
+
+  expect(english).toContain("Tape Loader")
+  expect(spanish).toContain("Carg. cinta")
+})
+
+// The keys held once the browser's arrow key has gone down for a frame: a
+// key by its place, and a key closing a shift with its own place after all of
+// those, by that place.
+function heldForArrow(page, computer) {
+  return page.evaluate(
+    async function ([url, chosen]) {
+      const { default: machineAtPrompt } = await import(url),
+        { machine, run } = await machineAtPrompt(chosen, "en"),
+        places = machine.keys.length / 2,
+        held = []
+
+      for (const key of machine.keyMatrix.ArrowLeft) {
+        machine.pressKey(key)
+      }
+
+      run(20)
+
+      for (const [at, down] of machine.keys.entries()) {
+        if (down) {
+          held.push(at < places ? { place: at } : { added: at - places })
+        }
+      }
+
+      machine.dispose()
+
+      return held
+    },
+    [`/@fs${MACHINE_PROBE}`, computer]
+  )
+}
+
+// Places in a Spectrum's matrix, as the emulator's SPECTRUM_KEY numbers them.
+const CAPS_SHIFT = 0,
+  FIVE = 28
+
+test("a +2's own arrow key goes down alone, where a 48K's arrow is CAPS SHIFT and 5 held together", async function ({
+  page
+}) {
+  await blank(page)
+
+  const plus2 = await heldForArrow(page, "spectrumplus2"),
+    spectrum48 = await heldForArrow(page, "spectrum48")
+
+  expect(plus2).toEqual([{ added: FIVE }])
+  expect(spectrum48).toEqual([{ place: CAPS_SHIFT }, { place: FIVE }])
+})
+
+// The menu's 128 BASIC, given a second to stand before it reads the keys.
+const PLUS2_EDITOR = ["ArrowDown", "Enter", 1000]
+
+// The line a +2's 128 BASIC shows once the strokes given are typed on it, and
+// then those given with SHIFT held through them, its cursor carried past the
+// line's end, where it hides nothing, before it is read.
+function lineOnPlus2(page, typed, shifted) {
+  return page.evaluate(
+    async function ([machineUrl, textUrl, firmwareUrl, editor, before, held, reading]) {
+      const { default: machineAtPrompt } = await import(machineUrl),
+        { default: readText } = await import(textUrl),
+        { default: fetchFirmware } = await import(firmwareUrl),
+        { machine, type } = await machineAtPrompt("spectrumplus2", "en"),
+        firmware = await fetchFirmware("spectrumplus2"),
+        [shift] = machine.keyMatrix.ShiftLeft
+
+      type([...editor, ...before])
+      machine.pressKey(shift)
+      type(held)
+      machine.releaseKey(shift)
+      type(["ArrowRight"])
+
+      const lines = await readText(machine.picture, firmware, reading)
+
+      machine.dispose()
+
+      return lines.map(line => line.trim()).filter(line => line != "")
+    },
+    [
+      `/@fs${MACHINE_PROBE}`,
+      `/@fs${TEXT_PROBE}`,
+      FIRMWARE,
+      PLUS2_EDITOR,
+      typed,
+      shifted,
+      PLUS2_TEXT
+    ]
+  )
+}
+
+test("a +2's arrow moves its cursor, and a SHIFT held through it stays held", async function ({
+  page
+}) {
+  await blank(page)
+
+  const moved = await lineOnPlus2(page, ["KeyA", "KeyB", "ArrowLeft", "KeyC"], []),
+    shifted = await lineOnPlus2(page, ["KeyA"], ["ArrowLeft", "KeyB"])
+
+  expect(moved).toEqual(["acb"])
+  expect(shifted).toEqual(["Ba"])
 })
 
 test("a colour code reaches the glass as the Gate Array's own colour, top at the top", async function ({
@@ -304,6 +430,113 @@ test("a television's colour crawls about colour edges from one frame to the next
   expect(largestChange(monitored)).toBe(0)
 })
 
+// A Spectrum's black and white, as its ULA's samples: brightness off over no
+// colour, and over green, red and blue.
+const SPECTRUM_BLACK = 0,
+  SPECTRUM_WHITE = 0b0111
+
+// The light's departure from grey toward blue or yellow, and toward red or
+// cyan, along a line well inside the picture, as eight-bit shares of B and R
+// over the luminance.
+function departuresOf({ topLine }) {
+  const span = topLine.slice(500, 1500)
+
+  let blueward = 0,
+    redward = 0
+
+  for (const [red, green, blue] of span) {
+    const luma = 0.299 * red + 0.587 * green + 0.114 * blue
+
+    blueward += Math.abs(blue - luma)
+    redward += Math.abs(red - luma)
+  }
+
+  return { blueward: blueward / span.length, redward: redward / span.length }
+}
+
+test("a +2's colour on a television stands still from one frame to the next, its subcarrier being its own clock's", async function ({
+  page
+}) {
+  await blank(page)
+
+  const block = [...Array(16).fill(SPECTRUM_BLACK), ...Array(16).fill(SPECTRUM_WHITE)],
+    [first, second] = await readPicture(
+      page,
+      [
+        [block, block],
+        [block, block]
+      ],
+      { pins: "RF", across: 2048, down: 312, computer: "spectrumplus2" }
+    )
+
+  expect(second.topLine).toEqual(first.topLine)
+})
+
+test("a +2's fine black and white comes out blue and yellow on a television, the red and green cancelled line by line", async function ({
+  page
+}) {
+  await blank(page)
+
+  const fine = [SPECTRUM_BLACK, SPECTRUM_WHITE],
+    [read] = await readPicture(page, [[fine, fine]], {
+      pins: "RF",
+      across: 2048,
+      down: 312,
+      computer: "spectrumplus2"
+    }),
+    { blueward, redward } = departuresOf(read)
+
+  expect(blueward).toBeGreaterThan(5 * redward)
+  expect(blueward).toBeGreaterThan(40)
+})
+
+test("a 48K's colour on a television crawls from one frame to the next, its LM1889's crystal its own", async function ({
+  page
+}) {
+  await blank(page)
+
+  const block = [...Array(16).fill(SPECTRUM_BLACK), ...Array(16).fill(SPECTRUM_WHITE)],
+    [first, second] = await readPicture(
+      page,
+      [
+        [block, block],
+        [block, block]
+      ],
+      { pins: "RF", across: 2048, down: 312, computer: "spectrum48" }
+    )
+
+  expect(second.topLine).not.toEqual(first.topLine)
+})
+
+// A Spectrum's blue, red and green, as its ULA's samples.
+const SPECTRUM_PRIMARIES = [
+  { sample: 0b0001, strongest: 2 },
+  { sample: 0b0010, strongest: 0 },
+  { sample: 0b0100, strongest: 1 }
+]
+
+for (const [computer, named] of [
+  ["spectrum48", "48K"],
+  ["spectrumplus2", "+2"]
+]) {
+  test(`a ${named}'s broad blue, red and green come out blue, red and green on a television`, async function ({
+    page
+  }) {
+    await blank(page)
+
+    const frames = SPECTRUM_PRIMARIES.map(({ sample }) => [sample, sample]),
+      reads = await readPicture(page, frames, { pins: "RF", across: 2048, down: 312, computer })
+
+    for (const [index, { strongest }] of SPECTRUM_PRIMARIES.entries()) {
+      const span = reads[index].topLine.slice(...SPAN),
+        totals = [0, 1, 2].map(channel => span.reduce((sum, texel) => sum + texel[channel], 0)),
+        largest = Math.max(...totals)
+
+      expect(totals.indexOf(largest)).toBe(strongest)
+    }
+  })
+}
+
 test("turning a television's colour down leaves its picture grey", async function ({ page }) {
   await blank(page)
 
@@ -317,10 +550,58 @@ test("turning a television's colour down leaves its picture grey", async functio
   expect(green).toBeGreaterThan(20)
 })
 
+// What a machine at its prompt sounds for a second once the strokes given are
+// typed, a list of samples a channel, heard at a rate chosen here.
+const HEARD_RATE = 48000
+
+function heardAfter(page, computer, strokes) {
+  return page.evaluate(
+    async function ([url, chosen, typed, rate]) {
+      const { default: machineAtPrompt } = await import(url),
+        { machine, run, type } = await machineAtPrompt(chosen, "en"),
+        channels = Array.from({ length: machine.soundChannels }, () => [])
+
+      type(typed)
+      machine.listen(rate)
+
+      for (let frame = 0; frame < 50; frame++) {
+        run(20)
+
+        const heard = machine.hear()
+
+        for (let at = 0; at < heard.length; at++) {
+          channels[at % channels.length].push(heard[at])
+        }
+      }
+
+      machine.dispose()
+
+      return channels
+    },
+    [`/@fs${MACHINE_PROBE}`, computer, strokes, HEARD_RATE]
+  )
+}
+
+// How often a run of samples rises through its middle, a second.
+function pitchOf(samples) {
+  const middle = (Math.min(...samples) + Math.max(...samples)) / 2
+
+  let rises = 0
+
+  for (let at = 1; at < samples.length; at++) {
+    const rose = samples[at - 1] < middle && samples[at] >= middle
+
+    if (rose) {
+      rises++
+    }
+  }
+
+  return rises / (samples.length / HEARD_RATE)
+}
+
 // The 6128's SOUND 1,142 turns channel A over every 1,136 microseconds, a whole
 // wave at 440.14Hz, and A joins the socket's left side and not its right:
-// colophon-emulator's docs/evidence.en.md and cpc_sound_socket. The machine is
-// heard at a rate chosen here.
+// colophon-emulator's docs/evidence.en.md and cpc_sound_socket.
 const SOUND_1_142_300 = [
     "KeyS",
     "KeyO",
@@ -339,56 +620,71 @@ const SOUND_1_142_300 = [
     "Digit0",
     "Enter"
   ],
-  NOTE_HERTZ = 440.14,
-  HEARD_RATE = 48000
+  SOUND_HERTZ = 440.14
 
 test("a note the firmware plays is heard on the socket's left side alone, at its pitch", async function ({
   page
 }) {
   await blank(page)
 
-  const { left, right } = await page.evaluate(
-    async function ([url, codes, rate]) {
-      const { default: machineAtPrompt } = await import(url),
-        { cpc, run, type } = await machineAtPrompt("cpc6128", "en"),
-        sides = [[], []]
-
-      type(codes)
-      cpc.listen(rate)
-
-      for (let frame = 0; frame < 50; frame++) {
-        run(20)
-
-        const heard = cpc.hear()
-
-        for (let at = 0; at < heard.length; at += 2) {
-          sides[0].push(heard[at])
-          sides[1].push(heard[at + 1])
-        }
-      }
-
-      cpc.dispose()
-
-      return { left: sides[0], right: sides[1] }
-    },
-    [`/@fs${MACHINE_PROBE}`, SOUND_1_142_300, HEARD_RATE]
-  )
-
-  const [first] = right,
-    middle = (Math.min(...left) + Math.max(...left)) / 2
-
-  let rises = 0
-
-  for (let at = 1; at < left.length; at++) {
-    const rose = left[at - 1] < middle && left[at] >= middle
-
-    if (rose) {
-      rises++
-    }
-  }
-
-  const seconds = left.length / HEARD_RATE
+  const [left, right] = await heardAfter(page, "cpc6128", SOUND_1_142_300),
+    [first] = right
 
   expect(right.every(sample => sample == first)).toBe(true)
-  expect(rises / seconds / NOTE_HERTZ).toBeCloseTo(1, 2)
+  expect(pitchOf(left) / SOUND_HERTZ).toBeCloseTo(1, 2)
+})
+
+// BEEP is SYMBOL SHIFT and Z once CAPS SHIFT and SYMBOL SHIFT together have put
+// the cursor in E mode, and the comma SYMBOL SHIFT and N, as the 48K's keys are
+// lettered. BEEP 2,0 sounds middle C for two seconds, "The duration is given in
+// seconds, and the pitch is given in semitones above middle C", tuned "exactly
+// the same as on a piano" [A], ZX Spectrum BASIC Programming, ch. 19:
+// https://worldofspectrum.org/ZXBasicManual/zxmanchap19.html: 261.63Hz, from the
+// A above it at 440Hz [E].
+const BEEP_2_0 = [
+    ["ShiftLeft", "ControlLeft"],
+    ["ControlLeft", "KeyZ"],
+    "Digit2",
+    ["ControlLeft", "KeyN"],
+    "Digit0",
+    "Enter"
+  ],
+  MIDDLE_C_HERTZ = 261.63
+
+test("a 48K's BEEP is heard on its loudspeaker at its pitch", async function ({ page }) {
+  await blank(page)
+
+  const [speaker] = await heardAfter(page, "spectrum48", BEEP_2_0)
+
+  expect(pitchOf(speaker) / MIDDLE_C_HERTZ).toBeCloseTo(1, 2)
+})
+
+// PLAY "9a": "a" is the A above middle C, and 9 a semibreve, four crotchets
+// at "The standard value" of 120 a minute [A], the +2's manual, pp. 118–121:
+// https://archive.org/download/sinclair-zx-spectrum-plus-2-manual/Sinclair-ZX-Spectrum-Plus-2-Manual.pdf,
+// two seconds of 440Hz played by the sound chip, whose sound reaches the
+// television.
+const PLAY_9A = [
+    ...PLUS2_EDITOR,
+    "KeyP",
+    "KeyL",
+    "KeyA",
+    "KeyY",
+    "Space",
+    "Quote",
+    "Digit9",
+    "KeyA",
+    "Quote",
+    "Enter"
+  ],
+  A_HERTZ = 440
+
+test("a +2's sound chip is heard on what it sends the television, at its pitch", async function ({
+  page
+}) {
+  await blank(page)
+
+  const [television] = await heardAfter(page, "spectrumplus2", PLAY_9A)
+
+  expect(pitchOf(television) / A_HERTZ).toBeCloseTo(1, 2)
 })

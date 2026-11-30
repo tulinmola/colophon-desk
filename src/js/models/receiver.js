@@ -21,7 +21,7 @@ import {
   SRGBColorSpace,
   UnsignedByteType
 } from "three/webgpu"
-import { LINE, SUBCARRIER, U_WEIGHT, V_WEIGHT } from "./pal"
+import { LUMA, SUBCARRIER, U_WEIGHT, V_WEIGHT } from "./pal"
 import {
   TURN,
   add,
@@ -100,8 +100,7 @@ const differencePin = resistor(100),
 const TAPS = 97,
   REACH = (TAPS - 1) / 2
 
-// DL302, a 1H delay line [A], p. 30, averages each line's colour with the line's before it, in the standard PAL-D arrangement its alignment shows [A], p. 16: 63.943 µs, the odd number of the subcarrier's half periods nearest a line, which keeps the carrier's phase across it [E]. The C board matrixes the colour differences with luminance; its figures are taken as PAL's, "E′Y = 0.299 E′R + 0.587 E′G + 0.114 E′B" [A], ITU-R BT.470-6, Table 2 item 2.4: https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.470-6-199811-S!!PDF-E.pdf
-const LUMA = [0.299, 0.587, 0.114]
+// DL302, a 1H delay line [A], p. 30, averages each line's colour with the line's before it, in the standard PAL-D arrangement its alignment shows [A], p. 16: 63.943 µs, the odd number of the subcarrier's half periods nearest a line, which keeps the carrier's phase across it [E]. The C board matrixes the colour differences with luminance; its figures are taken as PAL's [A], pal.js.
 
 // The owner turns PICTURE, COLOR and BRIGHTNESS under the lid [A], RV401–RV403, p. 29; there is no hue or sharpness control. Where they rest is a guess. The tube's curve is not documented for the 350LB22, and sRGB's stands in for it as for the monitors' tubes; BT.470's "assumed gamma value of the receiver", 2.8, is what the broadcaster corrected for, not a figure of this tube.
 const PICTURE = 1,
@@ -243,8 +242,8 @@ export default class Receiver {
   #decoded
 
   constructor(aerial, { anisotropy }) {
-    const { columns, lines } = aerial,
-      rate = columns / LINE,
+    const { columns, lines, line } = aerial,
+      rate = columns / line,
       [colourReal, colourImaginary] = colourTaps(rate, aerial.burstGain),
       lumaWeights = lumaTaps(rate),
       lumaTapWeights = uniformArray(lumaWeights, "float"),

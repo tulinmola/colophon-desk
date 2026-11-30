@@ -65,8 +65,10 @@ export default class Amplifier {
     this.#deliver()
 
     if (starting) {
+      const { soundChannels: channels, fullScale } = machine
+
       machine.listen(context.sampleRate)
-      node.port.postMessage({ kind: "begin" })
+      node.port.postMessage({ kind: "begin", channels, fullScale })
       this.#listening = true
     }
 

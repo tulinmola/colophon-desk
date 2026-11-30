@@ -6,10 +6,13 @@ import {
   SRGBColorSpace,
   WebGPURenderer
 } from "three/webgpu"
-import CpcPicture from "../src/js/emulator/cpc_picture.js"
+import Cpc from "../src/js/emulator/cpc.js"
+import Lm1889 from "../src/js/models/lm1889.js"
 import Modulator from "../src/js/models/modulator.js"
 import Receiver from "../src/js/models/receiver.js"
 import { ScreenMaterial } from "../src/js/models/index.js"
+import Spectrum from "../src/js/emulator/spectrum.js"
+import Tea2000 from "../src/js/models/tea2000.js"
 import createModule from "../src/js/emulator/module.js"
 
 // Four texels across and down the target unless asked for more, so the halves
@@ -21,6 +24,38 @@ const ACROSS = 4,
   INSET = 1 / 8
 
 const CHANNEL_MAX = 0xff
+
+// The links a UK machine's board has, as cpc.js boots it.
+const AMSTRAD = 0b111
+
+// Each computer stood and never run, its raster and its colours being what is
+// read, and the encoder that puts its picture on a television's aerial.
+const COMPUTERS = {
+  cpc6128: {
+    stand(module, anisotropy) {
+      module._desk_boot_cpc6128(AMSTRAD)
+
+      return new Cpc(module, { anisotropy, boot: null })
+    },
+    Aerial: Modulator
+  },
+  spectrum48: {
+    stand(module, anisotropy) {
+      module._desk_boot_spectrum48()
+
+      return new Spectrum(module, { anisotropy, boot: null })
+    },
+    Aerial: Lm1889
+  },
+  spectrumplus2: {
+    stand(module, anisotropy) {
+      module._desk_boot_spectrumplus2()
+
+      return new Spectrum(module, { anisotropy, boot: null })
+    },
+    Aerial: Tea2000
+  }
+}
 
 function channelsOf(pixels, texel) {
   const at = texel * 4
@@ -43,15 +78,15 @@ function fill(framebuffer, start, end, columns, laid) {
 }
 
 // A monitor is shown the machine's own picture; a television what its receiver
-// makes of the aerial the CPC's modulator gives it.
-function shownOn(pins, picture, anisotropy) {
+// makes of the aerial its encoder gives it.
+function shownOn(pins, picture, { Aerial, anisotropy }) {
   const televised = pins == "RF"
 
   if (!televised) {
     return { shown: picture, stages: [] }
   }
 
-  const aerial = new Modulator(picture),
+  const aerial = new Aerial(picture),
     received = new Receiver(aerial, { anisotropy })
 
   return { shown: received, stages: [aerial, received] }
@@ -63,21 +98,23 @@ function shownOn(pins, picture, anisotropy) {
 // whole of those lines. A target the raster's own size reads its texels.
 export default async function readPicture(
   frames,
-  { pins = "RGB", settings = {}, across = ACROSS, down = DOWN } = {}
+  { pins = "RGB", settings = {}, across = ACROSS, down = DOWN, computer = "cpc6128" } = {}
 ) {
   const emulator = await createModule(),
     renderer = new WebGPURenderer({ antialias: false })
 
   await renderer.init()
 
-  const columns = emulator._desk_framebuffer_width(),
-    rows = emulator._desk_framebuffer_height(),
-    framebuffer = new Uint8Array(columns * rows),
+  const anisotropy = renderer.getMaxAnisotropy(),
+    { stand, Aerial } = COMPUTERS[computer],
+    machine = stand(emulator, anisotropy),
+    { picture } = machine,
+    { columns, lines: rows } = picture,
+    framebufferAt = emulator._desk_framebuffer(),
+    framebuffer = emulator.HEAPU8.subarray(framebufferAt, framebufferAt + columns * rows),
     half = Math.floor(rows / 2) * columns,
     rgb = code => emulator._desk_rgb(code),
-    anisotropy = renderer.getMaxAnisotropy(),
-    picture = new CpcPicture(framebuffer, { columns, rows, rgb, anisotropy }),
-    { shown, stages } = shownOn(pins, picture, anisotropy),
+    { shown, stages } = shownOn(pins, picture, { Aerial, anisotropy }),
     glass = new PlaneGeometry(),
     screen = new ScreenMaterial(glass, shown, pins),
     material = new MeshBasicNodeMaterial(),
@@ -129,7 +166,7 @@ export default async function readPicture(
     stage.dispose()
   }
 
-  picture.dispose()
+  machine.dispose()
   screen.dispose()
   glass.dispose()
   material.dispose()
