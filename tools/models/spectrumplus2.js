@@ -505,6 +505,11 @@ const RGB_LEAD = { cable: 4.75, coil: 4.75, turns: 0 },
     boot: { diameter: 16, end: 11, length: 22, rings: 5 }
   }
 
+// A +2's sound reaches the RGB socket only through LK8 made at P, "LINK: P=PERITEL OPTION S=STANDARD" [A], service manual p. 7, which a British or Spanish board is taken not to be, Péritel being France's [E]; before a monitor it is heard at SOUND: "If the monitor has an audio input, then this should be connected to the SOUND socket at the back of the +2" [A], user manual p. 199: https://archive.org/download/sinclair-zx-spectrum-plus-2-manual/page/n199.jpg. The CM8833's is AUDIO IN, a phono socket "For connection of a signal source with a sound (audio) signal output" [A], its user manual p. 2: https://archive.org/download/philips-cm-8833-user-manual/Philips%20CM8833%20User%20Manual.pdf, which it hears with an RGB picture from its Euroconnector, as tools/models/cm8833.js reads it.
+// No lead of Amstrad's for it is known. Philips, saying "no interface cables have been included", names four of its own for computers' sockets, none with a 3.5 mm jack [A], ibid. No photograph of one in a +2's SOUND socket was found. A shop's lead of the kind is drawn, Radio Shack's "Mini Phone Plug to Phono Plug 42-2444" on "72" Shielded Cable", slim grey moulded bodies at both ends in its picture [A], Radio Shack 1987 catalogue p. 31: https://worldradiohistory.com/Archive-Catalogs/Radio-Shack/Radio-Shack-1987-406.pdf. A SCART lead made to fit the +2 today carries its sound instead, "the sound on this high quality cable is carried via a separate 3.5mm jack" [D]: https://www.retrogamescollector.com/?p=5136; the disagreement stands.
+// The plugs' bodies are drawn as the aerial lead's phono plug's, alike as Radio Shack draws them, the jack's stopping against SOUND's face, in the supply's grey; the cable is not read, and 3 across is a guess.
+const SOUND_LEAD = { cable: 3, coil: 3, turns: 0 }
+
 // How deep a ribbed relief's grooves run, as a share of its rings' diameter: a guess.
 const RIB_DEPTH = 0.85
 
@@ -558,8 +563,8 @@ const SINCLAIR_PLATE = { name: "sinclair", colour: CASE.colour },
   END_PLATE = { name: "left-end", colour: CASE.colour },
   INLAY_PLATE = { name: "inlay", colour: DOOR_PLASTIC.colour }
 
-// The parts only the British and Spanish units have, the modulator and the aerial lead: the French unit "didn't have a RF modulator", and its TV hole stands open [D]: https://www.sinclaircollection.site/?page_id=5918
-const MODULATED_VERSIONS = ["en", "es"]
+// The parts and leads only the British and Spanish units have, their links taken to be made at S, the standard, and not at P, the Péritel option [E]: the modulator and the aerial lead, the French unit "didn't have a RF modulator", its TV hole standing open [D]: https://www.sinclaircollection.site/?page_id=5918; and the SOUND lead, their RGB socket carrying no sound.
+const STANDARD_VERSIONS = ["en", "es"]
 
 // The languages the case's words were printed in, the model's own first, and those its keys were lettered in, the French unit's keyboard having "remained the same as the English +2" [D]: https://www.sinclaircollection.site/?page_id=5918
 const LANGUAGES = ["en", "es", "fr"],
@@ -1424,7 +1429,7 @@ function buildSockets() {
       name: "modulator",
       shape: modulator.translate(CENTRING),
       material: INSIDE,
-      versions: MODULATED_VERSIONS
+      versions: STANDARD_VERSIONS
     }
   ]
 }
@@ -1471,7 +1476,7 @@ function buildRearMetal() {
       name: "tv-ring",
       shape: tvMetal.translate(CENTRING),
       material: NICKEL,
-      versions: MODULATED_VERSIONS
+      versions: STANDARD_VERSIONS
     }
   ]
 }
@@ -2094,31 +2099,40 @@ function buildAerialLead() {
     at: [TV_SOCKET.middle, shoulder, TV_SOCKET.height],
     anchorTail: phono.shellLength + phono.length + phono.relief,
     anchorParts: [
-      {
-        name: "tv-anchor-shell",
-        shape: phonoShell,
-        material: NICKEL,
-        versions: MODULATED_VERSIONS
-      },
-      {
-        name: "tv-anchor-plug",
-        shape: phonoMoulding,
-        material: LEAD_GREY,
-        versions: MODULATED_VERSIONS
-      }
+      { name: "tv-anchor-shell", shape: phonoShell, material: NICKEL },
+      { name: "tv-anchor-plug", shape: phonoMoulding, material: LEAD_GREY }
     ],
     plugTail: aerial.length + aerial.relief,
     plugParts: [
-      {
-        name: "tv-plug",
-        shape: aerialMoulding,
-        material: LEAD_GREY,
-        versions: MODULATED_VERSIONS
-      },
-      { name: "tv-shell", shape: aerialShell, material: NICKEL, versions: MODULATED_VERSIONS }
+      { name: "tv-plug", shape: aerialMoulding, material: LEAD_GREY },
+      { name: "tv-shell", shape: aerialShell, material: NICKEL }
     ],
-    lead: { ...AERIAL_LEAD, socket: "aerial-mouth" },
-    sheath: { material: LEAD_GREY, versions: MODULATED_VERSIONS }
+    lead: { ...AERIAL_LEAD, socket: "aerial-mouth", versions: STANDARD_VERSIONS },
+    sheath: { material: LEAD_GREY }
+  })
+}
+
+// The SOUND lead is held in SOUND by its jack plug, the body against the jack's face, and runs to the monitor's AUDIO IN.
+function buildSoundLead() {
+  const phono = PHONO_PLUG,
+    { cable } = SOUND_LEAD,
+    jackMoulding = plugMoulding(phono, cable),
+    phonoShell = makeCylinder(phono.shell / 2, phono.shellLength, [0, 0, 0], [0, 1, 0]),
+    phonoMoulding = plugMoulding(phono, cable),
+    shoulder = behindBase(JACK.face)
+
+  return buildAnchoredLead({
+    name: "sound",
+    at: [JACK.middle, shoulder, JACK.height],
+    anchorTail: phono.length + phono.relief,
+    anchorParts: [{ name: "sound-anchor-plug", shape: jackMoulding, material: LEAD_GREY }],
+    plugTail: phono.length + phono.relief,
+    plugParts: [
+      { name: "sound-plug", shape: phonoMoulding, material: LEAD_GREY },
+      { name: "sound-shell", shape: phonoShell, material: NICKEL }
+    ],
+    lead: { ...SOUND_LEAD, socket: "audio-in-mouth", versions: STANDARD_VERSIONS },
+    sheath: { material: LEAD_GREY }
   })
 }
 
@@ -2793,7 +2807,8 @@ export function buildSpectrumPlus2() {
       buildResetKnob(),
       ...socketMouths(),
       ...buildAerialLead(),
-      ...buildRgbLead()
+      ...buildRgbLead(),
+      ...buildSoundLead()
     ],
     prints
   }

@@ -310,10 +310,7 @@ export default class SetUp {
       going = [this.#fade(0)]
 
     for (const lead of leads) {
-      this.#motions.delete(lead.plug.part)
-      this.#awaiting.delete(lead.plug)
-      lead.stow()
-      lead.plug.putAway()
+      this.#putAway(lead)
     }
 
     const pulling = this.#pull(standing)
@@ -412,12 +409,30 @@ export default class SetUp {
   }
 
   // The computer and every piece offered beside it, in the language asked for
-  // where each was made in it.
+  // where each was made in it; a lead that language leaves out is put away at
+  // once, and one it brings is laid when the desk is next chosen.
   async takeLanguage(language) {
-    const models = [this.#computer, ...this.#pieces.values()],
-      taking = models.map(model => model.takeLanguage(language))
+    const models = [this.#computer, ...this.#pieces.values()]
+
+    for (const lead of this.#leads) {
+      const leftOut = !lead.standsIn(language)
+
+      if (leftOut) {
+        this.#putAway(lead)
+      }
+    }
+
+    const taking = models.map(model => model.takeLanguage(language))
 
     await Promise.all(taking)
+  }
+
+  // A lead put away in its owner, whatever the hand was doing with its plug.
+  #putAway(lead) {
+    this.#motions.delete(lead.plug.part)
+    this.#awaiting.delete(lead.plug)
+    lead.stow()
+    lead.plug.putAway()
   }
 
   // The computer leaves for the line-up, still standing square at the origin.
@@ -739,21 +754,21 @@ export default class SetUp {
     return offset
   }
 
-  // Every display with whatever else may stand beside it, by the corners of
-  // each part: the corners of one box round a whole desk, or round a whole
-  // drive with its interface and ribbon, stand in the air. A part that only
-  // marks a place, as a slot or a connector, reaches nowhere. The glass lies
-  // under the whole of them.
+  // Every display with whatever else may stand beside it, and every lead any
+  // version carries, so that the frame is one in every language, by the
+  // corners of each part: the corners of one box round a whole desk, or round
+  // a whole drive with its interface and ribbon, stand in the air. A part that
+  // only marks a place, as a slot or a connector, reaches nowhere. The glass
+  // lies under the whole of them.
   #frame() {
     const { displays, beside, alongside } = this.#offered,
-      { leads } = this.#computer,
       whole = new Box3()
 
     for (const display of displays) {
       const fed = this.#fedThrough([display]),
         pieces = piecesBy([display, ...fed, ...beside, ...alongside], this.#pieces)
 
-      arrange(this.#computer, pieces)
+      arrange(this.#computer, pieces, model => model.leadsOfEveryVersion)
 
       for (const standing of [this.#computer, ...Object.values(pieces)]) {
         for (const part of standing.children) {
@@ -770,8 +785,10 @@ export default class SetUp {
       }
     }
 
-    for (const lead of leads) {
-      lead.stow()
+    for (const model of [this.#computer, ...this.#pieces.values()]) {
+      for (const lead of model.leadsOfEveryVersion) {
+        lead.stow()
+      }
     }
 
     const glass = new GlassTop(whole)

@@ -168,6 +168,14 @@ export default class Lead {
     return this.#figures.socket
   }
 
+  // Whether it stands in the language given: a lead some versions of its owner
+  // alone carry stands in theirs.
+  standsIn(language) {
+    const { versions } = this.#figures
+
+    return versions == null || versions.includes(language)
+  }
+
   // Unlaid, the lead and any plug holding it stand hidden inside its owner, where they add nothing to its bounds, and it is joined to nothing.
   stow() {
     const anchor = this.#anchor

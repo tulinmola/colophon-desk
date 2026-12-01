@@ -86,9 +86,15 @@ const SOCKET_FACE = BACK - SOCKET_STRIP.depth,
   SOCKET_TOP = UNDERSIDE + SOCKET_STRIP.height
 
 // Seen from behind, the sockets stand from the left at STATUS 67, CVBS IN 80, AUDIO IN 96, TTL RGB 119, the Euroconnector 186.5, VCR 230, V. HEIGHT 249, V. CENTERING 267 and H. WIDTH 304 [E], on BBoAH's rear scaled on Philips' 350, where FINN's reads TTL RGB 121, the Euroconnector 186.2 and H. WIDTH 297 [E]; BBoAH's are taken and the disagreements stand. Up from the desk they read 21.7 at the switches, 25.5 at the phono sockets, 26.4 at the DIN and 27.2 at the presets, on novahollandia's low view of the rear, which makes the Euroconnector 24.4 where BBoAH's makes it 26; the latter is taken for it and the disagreement stands.
-// How far each stands out of the strip, and the switches' and presets' sizes beyond what that view shows, are guesses: the switches 7.5 by 8.5 and 3 out, the phono sockets' sleeves 8.5 across about a bore of 4 and 6 out, the DIN's ring 15 across and 3 out, the floors of both halfway out, and the presets 10 across and 4 out, with a slot 1 wide and 1.5 deep.
+// How far each stands out of the strip, and the switches' and presets' sizes beyond what that view shows, are guesses: the switches 7.5 by 8.5 and 3 out, the phono sockets' sleeves 8 across about a bore of 4 and 6 out, under the shell of a phono plug, a third of an inch across [C]: https://en.wikipedia.org/wiki/RCA_connector, the DIN's ring 15 across and 3 out, the floors of both halfway out, and the presets 10 across and 4 out, with a slot 1 wide and 1.5 deep.
 const SWITCHES = { places: [67, 230], height: 21.7, width: 7.5, tall: 8.5, standing: 3 },
-  PHONO_SOCKETS = { places: [80, 96], height: 25.5, sleeve: 8.5, bore: 4, standing: 6 },
+  PHONO_SOCKETS = {
+    places: { cvbsIn: 80, audioIn: 96 },
+    height: 25.5,
+    sleeve: 8,
+    bore: 4,
+    standing: 6
+  },
   DIN_SOCKET = { place: 119, height: 26.4, ring: 15, wall: 0.8, standing: 3 },
   PRESETS = {
     places: [249, 267, 304],
@@ -111,7 +117,7 @@ const EURO_CONNECTOR = {
   lining: 0.5
 }
 
-// A lead into the Euroconnector from in front comes round the monitor's left side, the nearer to the socket, passing 10 clear of its front left corner and of the back's left corner on the desk: a drawing choice.
+// A lead into the Euroconnector from in front comes round the monitor's left side, the nearer to the socket, passing 10 clear of its front left corner and of the back's left corner on the desk, and one into AUDIO IN comes the same way beside it: a drawing choice.
 const AROUND = 10
 
 // The tube's face: "Useful screen dimensions diagonal min. 335,4 mm", 280.8 by 210.6, its long edges arcs of 2773 and its short edges of 2299, met by corners of 11.6 "Co-ordinates for radius R = 11,6 mm … x = 126,98 mm … y = 90,76 mm" [A], Philips data handbook T8, 1986, M34EAQ00X/10X, notes and Fig. 5: https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/philips/_dataBooks/1986_T08_Philips_Colour_TV_Picture_Tubes_and_Colour_Data_Graphic_Display_Tube_Assemblies.pdf
@@ -1196,7 +1202,7 @@ function buildSocketBodies() {
         [across + width / 2, SOCKET_FACE + standing, height + tall / 2]
       )
     }),
-    phonoBores = PHONO_SOCKETS.places.map(function (place) {
+    phonoBores = Object.values(PHONO_SOCKETS.places).map(function (place) {
       const across = fromRight(place)
 
       return standingOut(
@@ -1237,7 +1243,7 @@ function buildSocketBodies() {
 }
 
 function buildSocketMetal() {
-  const sleeves = PHONO_SOCKETS.places.map(function (place) {
+  const sleeves = Object.values(PHONO_SOCKETS.places).map(function (place) {
       const across = fromRight(place),
         outer = standingOut(
           PHONO_SOCKETS.sleeve,
@@ -1287,22 +1293,29 @@ function buildEuroConnector() {
   ]
 }
 
-// Where the plug's shoulder stands when it is home, against the frame, its way out of the back; and the way a lead comes to it round the monitor's left side, by the names the desk joins it by.
-function euroConnectorMouth() {
-  const mouth = centred([EURO_CONNECTOR.middle, EURO_FRAME_FACE, EURO_CONNECTOR.height]),
+// AUDIO IN is heard with the INPUT switch at I: "With the INPUT I/II switch you can either choose the signal from the phono connectors or from the EURO/DIN connectors" [A], user manual p. 3: https://archive.org/download/philips-cm-8833-user-manual/Philips%20CM8833%20User%20Manual.pdf. There IC801, an HEF4053BP, takes the phono AUDIO into both TDA1013A amplifiers, and SCART 6 and 2 at II [A], service manual p. 4: https://archive.org/download/philipscm8833sm/philipscm8833sm.pdf. Whatever the switch chooses, SCART 15, 11 and 7 reach the TDA3505 through TS211 to TS213, and SCART 16 or RGB STATUS switches it to them, SCART 20 reaches the sync processor through R406, TS405 and TS418, and RGB STATUS shorts the composite video the switch chooses through TS509 [A], pp. 15 and 16; "Pin 20 is also used for the synchronisation signal of a linear RGB input" [A], user manual p. 4. So an RGB picture from the Euroconnector shows, in sync, at I [E], where the rear's own print sets the Euroconnector under INPUT II, as drawn here; the disagreement stands.
+// Where each plug stands when it is home, its way out of the back, and the way a lead comes to it round the monitor's left side, by the names the desk joins it by: a SCART plug's shoulder against the Euroconnector's frame, and a phono plug's shell over AUDIO IN's sleeve, the plug's face on the sleeve's end.
+function mouths() {
+  const audioIn = fromRight(PHONO_SOCKETS.places.audioIn),
+    places = {
+      "euro-connector-mouth": [EURO_CONNECTOR.middle, EURO_FRAME_FACE, EURO_CONNECTOR.height],
+      "audio-in-mouth": [audioIn, SOCKET_FACE + PHONO_SOCKETS.standing, PHONO_SOCKETS.height]
+    },
     front = centred([-AROUND, -AROUND, 0]),
     rear = centred([-AROUND, BACK + AROUND, 0])
 
-  return [
-    { name: "euro-connector-mouth", place: mouth, turn: 180, parts: [] },
-    {
-      name: "euro-connector-mouth-way",
-      parts: [
-        { name: "euro-connector-mouth-way-front", place: front, parts: [] },
-        { name: "euro-connector-mouth-way-rear", place: rear, parts: [] }
-      ]
-    }
-  ]
+  return Object.entries(places).flatMap(function ([name, place]) {
+    return [
+      { name, place: centred(place), turn: 180, parts: [] },
+      {
+        name: `${name}-way`,
+        parts: [
+          { name: `${name}-way-front`, place: front, parts: [] },
+          { name: `${name}-way-rear`, place: rear, parts: [] }
+        ]
+      }
+    ]
+  })
 }
 
 // A plate printed on the back, its print laid across it as it is seen from behind.
@@ -1677,7 +1690,7 @@ export function buildCm8833() {
       buildModelPlate(),
       buildSocketsPlate(),
       buildLabelPlate(),
-      ...euroConnectorMouth()
+      ...mouths()
     ],
     prints: [
       { name: PHILIPS_FACE.name, language: ENGLISH, svg: drawPhilips(), pixels: PLATE_PIXELS },

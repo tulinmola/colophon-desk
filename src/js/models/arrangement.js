@@ -121,21 +121,31 @@ function standBeside(recorder, reach, display, supply) {
   recorder.position.set(right + RECORDER_GAP - own.min.x, 0, reach.max.z - own.max.z)
 }
 
+// A model's leads that stand in the language it was last asked for.
+function standingLeads(model) {
+  return model.leads
+}
+
 // Each piece is stood from where it would stand alone, so a desk whose pieces
 // change is arranged again whole. The leads fixed to the computer and to the
-// pieces are stowed while they are measured, and laid once all stand: a
-// piece's into the computer where it has the socket, else into whichever piece
-// has, and the computer's last, each over the leads laid before it and their
-// plugs where it passes them; one whose socket stands nowhere stays stowed.
-// At the computer's right a drive stands nearest, for its ribbon is short and a
-// modulator's coiled leads stretch, then a modulator, and anything else beyond:
-// an arrangement choice.
-function arrange(computer, { monitor, television, modulator, drive, recorder, supply, joystick }) {
+// pieces, those given for each, are stowed while they are measured, and laid
+// once all stand: a piece's into the computer where it has the socket, else
+// into whichever piece has, and the computer's last, each over the leads laid
+// before it and their plugs where it passes them; one whose socket stands
+// nowhere stays stowed. At the computer's right a drive stands nearest, for its
+// ribbon is short and a modulator's coiled leads stretch, then a modulator, and
+// anything else beyond: an arrangement choice.
+function arrange(
+  computer,
+  { monitor, television, modulator, drive, recorder, supply, joystick },
+  leadsOf = standingLeads
+) {
   const display = monitor ?? television,
     pieces = [display, modulator, drive, recorder, supply, joystick].filter(piece => piece != null),
-    piecesLeads = pieces.flatMap(piece => piece.leads)
+    computerLeads = leadsOf(computer),
+    piecesLeads = pieces.flatMap(leadsOf)
 
-  for (const lead of [...computer.leads, ...piecesLeads]) {
+  for (const lead of [...computerLeads, ...piecesLeads]) {
     lead.stow()
   }
 
@@ -185,7 +195,7 @@ function arrange(computer, { monitor, television, modulator, drive, recorder, su
     const others = pieces.filter(other => other != piece),
       models = [computer, ...others]
 
-    for (const lead of piece.leads) {
+    for (const lead of leadsOf(piece)) {
       const joined = models.find(model => model.getObjectByName(lead.socket) != null)
 
       if (joined) {
@@ -196,7 +206,7 @@ function arrange(computer, { monitor, television, modulator, drive, recorder, su
 
   const beneath = [...piecesLeads]
 
-  for (const lead of computer.leads) {
+  for (const lead of computerLeads) {
     const joined = pieces.find(piece => piece.getObjectByName(lead.socket) != null)
 
     if (joined) {

@@ -302,8 +302,9 @@ function createPartNode(
 }
 
 // A lead's figures, its lengths in metres as the page reads every length,
-// and the names of the parts it runs between, of any plug holding it and of
-// the cable it is a core of with others.
+// the names of the parts it runs between, of any plug holding it and of the
+// cable it is a core of with others, and the versions of its owner that alone
+// carry it.
 function leadExtras({
   cable,
   coil,
@@ -313,7 +314,8 @@ function leadExtras({
   sheath,
   socket,
   anchor = null,
-  bundle = null
+  bundle = null,
+  versions = null
 }) {
   return {
     cable: cable * METRES_PER_MILLIMETRE,
@@ -324,7 +326,8 @@ function leadExtras({
     sheath,
     socket,
     anchor,
-    bundle
+    bundle,
+    versions
   }
 }
 

@@ -597,6 +597,56 @@ test("a language chosen letters the computer anew, and names it", async function
   expect(restored).toBe(true)
 })
 
+// The stage held turned to show the desk from behind, where the leads into a
+// monitor's back go in; let go, the eye is waited for until it is home again.
+async function behind(page) {
+  const { x, y, width } = await middleOf(page.locator(".stage"))
+
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + width, y + width / 20, { steps: 20 })
+
+  const turned = await stillStage(page)
+
+  await page.mouse.up()
+  await stillStage(page)
+
+  return turned
+}
+
+test("a lead a language leaves out goes, and one it brings is laid, as the desk would stand set up in that language", async function ({
+  page,
+  browser
+}) {
+  const frenchReading = await browser.newContext({ locale: "fr-FR" }),
+    french = await frenchReading.newPage()
+
+  await french.goto("/?computer=spectrumplus2")
+  await arrived(french)
+
+  const setUpInFrench = await behind(french)
+
+  await page.goto("/?computer=spectrumplus2")
+  await arrived(page)
+  await page.getByRole("radio", { name: /CM8833/u }).check()
+
+  const english = await behind(page)
+
+  await page.getByRole("radio", { name: /French/u }).check()
+
+  const changedToFrench = await behind(page)
+
+  await page.getByRole("radio", { name: /English/u }).check()
+
+  const changedBack = await behind(page),
+    left = changedToFrench.equals(setUpInFrench),
+    brought = changedBack.equals(english)
+
+  expect(left).toBe(true)
+  expect(brought).toBe(true)
+  await frenchReading.close()
+})
+
 test("a version that could not stand before the display standing is offered only those it could, the first of them comes, and it stays where the next version could stand before it", async function ({
   page,
   browser

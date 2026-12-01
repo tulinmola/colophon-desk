@@ -40,9 +40,9 @@ function standIn(part, language) {
 
 export default class Model extends Group {
   keyboard = null
-  leads = []
   #asked
   #printing
+  #leads = []
   #prints = []
   #versioned = []
 
@@ -89,7 +89,7 @@ export default class Model extends Group {
       standIn(part, language)
     }
 
-    model.leads = Lead.sideBySide(model, leading)
+    model.#leads = Lead.sideBySide(model, leading)
 
     const byAtlas = Map.groupBy(lettered, keycap => keycap.userData.legends),
       capSets = byAtlas.values(),
@@ -99,6 +99,16 @@ export default class Model extends Group {
     await Promise.all([...laying, ...lettering])
 
     return model
+  }
+
+  // Its leads that stand in the language last asked for.
+  get leads() {
+    return this.#leads.filter(lead => lead.standsIn(this.#asked))
+  }
+
+  // Every lead it carries in any of its versions.
+  get leadsOfEveryVersion() {
+    return this.#leads
   }
 
   // The parts drawn for the language asked for stand, and each print drawn in it

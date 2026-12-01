@@ -988,31 +988,32 @@ class Showroom {
 
   // The computer set up, and every piece offered with it, take the language
   // chosen, which the computer keeps for as long as the page stands.
+  // The desk is chosen again in the language given, for the leads it brings
+  // and the display it could no longer stand before.
   async #letter(language) {
     const computer = this.#showing
 
     this.#languages.set(computer.name, language)
     this.#name(computer, language)
+
+    const lettering = this.#drawn.takeLanguage(language)
+
     this.#offerDisplays(computer, language)
-    await this.#drawn.takeLanguage(language)
+    this.#choosePieces()
+    await lettering
     this.#draw()
   }
 
   // A version is offered the displays it could stand before: the one standing
-  // stays where it is among them, and otherwise the first of them comes.
+  // stays where it is among them, and otherwise the first of them is chosen.
   #offerDisplays(computer, language) {
     const offered = displaysOf(computer, language),
       choice = this.#form.querySelector(".displays"),
       chosen = this.#piecesChosen(),
       kept = offered.find(each => chosen.includes(each)),
-      [first] = offered,
-      swapped = kept == null
+      [first] = offered
 
     choice.outerHTML = displayChoiceOf(offered, kept ?? first)
-
-    if (swapped) {
-      this.#choosePieces()
-    }
   }
 
   // What the form has chosen comes onto the desk, and the line says so.
