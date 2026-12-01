@@ -211,9 +211,44 @@ test("the machine is heard while its sound is on, and not once it is off", async
   expect(await deliveries()).toBe(silenced)
 })
 
-test("a +2 before a monitor offers no sound to switch", async function ({ page }) {
+// What the sound card plays, heard beside the speakers it is played to.
+function listenIn(page) {
+  return page.addInitScript(function () {
+    const { connect } = AudioNode.prototype
+
+    window.listening = []
+    AudioWorkletNode.prototype.connect = function (destination, ...rest) {
+      const analyser = new AnalyserNode(this.context)
+
+      window.listening.push(analyser)
+      connect.call(this, analyser)
+
+      return connect.call(this, destination, ...rest)
+    }
+  })
+}
+
+// Whether what the sound card last played is sound, neither silence nor a
+// number lost on the way.
+function playing(page) {
+  return page.evaluate(function () {
+    return window.listening.some(function (analyser) {
+      const samples = new Float32Array(analyser.fftSize)
+
+      analyser.getFloatTimeDomainData(samples)
+
+      return samples.some(sample => sample != 0 && Number.isFinite(sample))
+    })
+  })
+}
+
+// The +2's firmware clicks at every key, its menu's included. The first press
+// is what lets the page sound at all, so the keys go on being pressed until
+// one is heard.
+test("a +2 before a monitor is heard", async function ({ page }) {
   const controls = page.locator("colophon-desk-controls")
 
+  await listenIn(page)
   await page.route("**/desk.html", async function (route) {
     const response = await route.fetch(),
       markup = await response.text(),
@@ -224,9 +259,20 @@ test("a +2 before a monitor offers no sound to switch", async function ({ page }
 
     return route.fulfill({ response, body })
   })
-  await page.goto("/desk.html")
-  await expect(controls.getByRole("button", { name: "The monitor" })).toBeVisible(SLOW_WAIT)
-  await expect(controls.getByRole("button", { name: "Sound" })).toBeHidden()
+  await stand(page)
+  await expect(controls.getByRole("button", { name: "Sound" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  await controls.focus()
+
+  await expect
+    .poll(async function () {
+      await page.keyboard.press("ArrowDown")
+
+      return playing(page)
+    }, SLOW_WAIT)
+    .toBe(true)
 })
 
 // The 48K's supply in the whole desk's view, as a fraction of the canvas, and

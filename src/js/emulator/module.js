@@ -1,1 +1,1 @@
-export { default } from "../vendor/colophon-emulator-b7e1b8b-84075b4.mjs"
+export { default } from "../vendor/colophon-emulator-e2c7278-0bb99c0.mjs"

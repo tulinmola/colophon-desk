@@ -9,12 +9,18 @@ const BOOT_MILLISECONDS = 6400,
 
 const MACHINES = { cpc664: Cpc, cpc6128: Cpc, spectrum48: Spectrum, spectrumplus2: Spectrum }
 
-// A computer run with nothing drawn, standing at its prompt. Its clock starts
+// A computer run with nothing drawn, standing at its prompt, before the kind
+// of display given where what is heard of it follows that. Its clock starts
 // where the machine's own did, as it was made, so the whole of its boot is run
 // however long its firmware took to fetch.
-export default async function machineAtPrompt(computer, language) {
+export default async function machineAtPrompt(computer, language, displayKind) {
   const made = new AbortController(),
-    machine = await MACHINES[computer].create(made.signal, { anisotropy: 1, computer, language })
+    machine = await MACHINES[computer].create(made.signal, {
+      anisotropy: 1,
+      computer,
+      language,
+      displayKind
+    })
 
   let clock = performance.now()
 

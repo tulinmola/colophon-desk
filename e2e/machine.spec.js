@@ -633,15 +633,16 @@ test("turning a television's colour down leaves its picture grey", async functio
   expect(green).toBeGreaterThan(20)
 })
 
-// What a machine at its prompt sounds for a second once the strokes given are
-// typed, a list of samples a channel, heard at a rate chosen here.
+// What a machine at its prompt before the kind of display given sounds for a
+// second once the strokes given are typed, a list of samples a channel, heard
+// at a rate chosen here.
 const HEARD_RATE = 48000
 
-function heardAfter(page, computer, strokes) {
+function heardAfter(page, computer, displayKind, strokes) {
   return page.evaluate(
-    async function ([url, chosen, typed, rate]) {
+    async function ([url, chosen, before, typed, rate]) {
       const { default: machineAtPrompt } = await import(url),
-        { machine, run, type } = await machineAtPrompt(chosen, "en"),
+        { machine, run, type } = await machineAtPrompt(chosen, "en", before),
         channels = Array.from({ length: machine.soundChannels }, () => [])
 
       type(typed)
@@ -661,7 +662,7 @@ function heardAfter(page, computer, strokes) {
 
       return channels
     },
-    [`/@fs${MACHINE_PROBE}`, computer, strokes, HEARD_RATE]
+    [`/@fs${MACHINE_PROBE}`, computer, displayKind, strokes, HEARD_RATE]
   )
 }
 
@@ -710,7 +711,7 @@ test("a note the firmware plays is heard on the socket's left side alone, at its
 }) {
   await blank(page)
 
-  const [left, right] = await heardAfter(page, "cpc6128", SOUND_1_142_300),
+  const [left, right] = await heardAfter(page, "cpc6128", "monitor", SOUND_1_142_300),
     [first] = right
 
   expect(right.every(sample => sample == first)).toBe(true)
@@ -737,7 +738,7 @@ const BEEP_2_0 = [
 test("a 48K's BEEP is heard on its loudspeaker at its pitch", async function ({ page }) {
   await blank(page)
 
-  const [speaker] = await heardAfter(page, "spectrum48", BEEP_2_0)
+  const [speaker] = await heardAfter(page, "spectrum48", "television", BEEP_2_0)
 
   expect(pitchOf(speaker) / MIDDLE_C_HERTZ).toBeCloseTo(1, 2)
 })
@@ -767,7 +768,46 @@ test("a +2's sound chip is heard on what it sends the television, at its pitch",
 }) {
   await blank(page)
 
-  const [television] = await heardAfter(page, "spectrumplus2", PLAY_9A)
+  const [television] = await heardAfter(page, "spectrumplus2", "television", PLAY_9A)
 
   expect(pitchOf(television) / A_HERTZ).toBeCloseTo(1, 2)
+})
+
+// BEEP spelt out on the +2's 128 BASIC, whose sound comes from the ULA and not
+// the sound chip.
+const PLUS2_BEEP_2_0 = [
+  ...PLUS2_EDITOR,
+  "KeyB",
+  "KeyE",
+  "KeyE",
+  "KeyP",
+  "Space",
+  "Digit2",
+  "Comma",
+  "Digit0",
+  "Enter"
+]
+
+// How far a run of samples swings, from its lowest to its highest.
+function swingOf(samples) {
+  return Math.max(...samples) - Math.min(...samples)
+}
+
+test("a +2 before a monitor is heard at its SOUND socket, where the beeper stands louder and the sound chip quieter than on the television", async function ({
+  page
+}) {
+  test.setTimeout(120000)
+  await blank(page)
+
+  const swings = {}
+
+  for (const displayKind of ["television", "monitor"]) {
+    const [beeper] = await heardAfter(page, "spectrumplus2", displayKind, PLUS2_BEEP_2_0),
+      [chip] = await heardAfter(page, "spectrumplus2", displayKind, PLAY_9A)
+
+    swings[displayKind] = { beeper: swingOf(beeper), chip: swingOf(chip) }
+  }
+
+  expect(swings.monitor.beeper).toBeGreaterThan(swings.television.beeper)
+  expect(swings.monitor.chip).toBeLessThan(swings.television.chip)
 })

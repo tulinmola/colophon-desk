@@ -14,14 +14,18 @@ typedef char spectrum_memory_fits[SPECTRUM_RAM_128K <= DESK_RAM_SIZE ? 1 : -1];
 typedef char spectrum_firmware_fits[SPECTRUM_PLUS2_ROM_SIZE <= DESK_ROM_SIZE ? 1 : -1];
 typedef char spectrum_raster_fits[SPECTRUM_LARGEST_FRAMEBUFFER <= DESK_FRAMEBUFFER_SIZE ? 1 : -1];
 
-/* The loudspeaker a 48K holds, or the television a +2 sends its sound to:
-   spectrum_sound says which. */
+/* The loudspeaker a 48K holds, or what a +2 sends its television or gives at
+   its SOUND socket. */
 #define DESK_SPECTRUM_SOUND_CHANNELS 1
 
 /* The beam is blanked to sample 0, brightness off over no colour. */
 #define DESK_SPECTRUM_BLACK 0
 
 static spectrum_t spectrum;
+
+/* Whether the machine is heard at its SOUND socket, as a +2 is before a
+   monitor, and not as spectrum_sound gives it. */
+static bool heard_at_socket;
 
 /* What the sound moves with, as the last tick left it: the two bits of the
    ULA's last write that reach the speaker's pin, and the +2's sound chip's
@@ -41,7 +45,9 @@ static bool sound_moved(void) {
   return moved;
 }
 
-static void sound(int32_t levels[DESK_SOUND_CHANNELS]) { levels[0] = spectrum_sound(&spectrum); }
+static void sound(int32_t levels[DESK_SOUND_CHANNELS]) {
+  levels[0] = heard_at_socket ? spectrum_sound_socket(&spectrum) : spectrum_sound(&spectrum);
+}
 
 /* The sync as of the last tick, kept between calls. The monitor holds the flag
    up for the length of the pulse and not an instant, so a frame is its rising
@@ -99,7 +105,14 @@ static void boot(spectrum_model model, uint32_t ram_size) {
 }
 
 /* Sinclair's, with its 48K, its 16K image at 0x0000. */
-void desk_boot_spectrum48(void) { boot(SPECTRUM_48K, SPECTRUM_RAM_48K); }
+void desk_boot_spectrum48(void) {
+  heard_at_socket = false;
+  boot(SPECTRUM_48K, SPECTRUM_RAM_48K);
+}
 
-/* Amstrad's grey +2, with its 128K and its one chip of two ROMs. */
-void desk_boot_spectrumplus2(void) { boot(SPECTRUM_PLUS2, SPECTRUM_RAM_128K); }
+/* Amstrad's grey +2, with its 128K and its one chip of two ROMs, heard at its
+   SOUND socket where it stands before a monitor. */
+void desk_boot_spectrumplus2(bool before_monitor) {
+  heard_at_socket = before_monitor;
+  boot(SPECTRUM_PLUS2, SPECTRUM_RAM_128K);
+}
