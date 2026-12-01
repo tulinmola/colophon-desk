@@ -32,9 +32,9 @@ const CLOCK = 3546895,
   LINE = 228 / CLOCK,
   SUBCARRIER = (CLOCK * 5) / 4
 
-// No document gives where the 7K010's line sync stands. The 128's oscillogram J, at TR11's emitter, read against its own 64.28 µs line, shows 4.8 µs of sync and 6.9 µs of back porch before the picture [E], the 128's service manual, PDF p. 37, its burst landing 5.9 µs after the sync's edge where the datasheet puts it at 5.7, a check on the reading. The emulator's raster begins its picture 52 T-states in, so the sync's middle stands 9.3 µs, 33 T-states, before that: at T-state 19, raster sample 38 [E]. The frame sync begins on the emulator's line 0, and its raster's first row is the line after the eight ULA_VSYNC_LINES its src/ula.h holds the sync for; how long the 7K010's own lasts was not found, and does not move where the picture lands.
-const SYNC_MIDDLE = 38,
-  ROWS_BEFORE = 8
+// No document gives where the 7K010's line sync stands. The 128's oscillogram J, at TR11's emitter, read against its own 64.28 µs line, shows 4.50 µs of sync, 16 T-states, and 7.07 µs of back porch, 25, before the border [E], the 128's service manual, PDF p. 37, as the emulator reads it, the frames in its src/ula.c: https://github.com/tulinmola/colophon-emulator/blob/b7e1b8b/src/ula.c. It starts each row of its raster at the sync's leading edge, so the pulse's middle stands at sample 16 [A], its src/spectrum.h: https://github.com/tulinmola/colophon-emulator/blob/b7e1b8b/src/spectrum.h. Nothing found measures the 7K010's frame sync, and the emulator takes it to be the 6C001's, four whole lines from the interrupt, its src/ula.h: https://github.com/tulinmola/colophon-emulator/blob/b7e1b8b/src/ula.h, and raises the interrupt 60 T-states into the row four above the raster's first [E], by its frames and line_origin. The encoder starts each line, and so the field, at a row's sync middle, so the field is taken 52 T-states early, a rounding.
+const SYNC_MIDDLE = 16,
+  ROWS_BEFORE = 4
 
 // Nothing filters the luminance on its way: LUMO goes to LUMI through R32 1K over R31 820R, with no delay line [A], the +2's drawing, and the datasheet describes no filter inside.
 const UNFILTERED = { answer: () => [1, 0], taps: 1 }

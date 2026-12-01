@@ -26,9 +26,9 @@ const U_STEPS = { [BLUE]: -0.963, [RED]: 0.321, [GREEN]: 0.642 },
 const SUBCARRIER = 4433619,
   LINE = 224 / 3500000
 
-// The 6C001 holds its line sync for 32 of the 448 pixel clocks, from clock 344 to 375, 24 after its blanking starts [C], its gates as emu-russia's netlist recovers them, https://github.com/emu-russia/ula, and ZX-Uno's pal_sync_generator.v: https://raw.githubusercontent.com/zxdos/zxuno/master/cores/Spectrum/common/pal_sync_generator.v — on the emulator's raster, from its retrace's start, samples 32 to 63, the middle at 48 [E], the paper standing 8 clocks behind the ULA's count [A], Ferranti's timing diagram SPEC-FER-NOT-079: https://wiki.retrotechcollection.com/images/e/ea/Ferranti_Archives_SPEC-FER-NOT-079_ULA_5C102_timing_diagram_3%2C_line_timing_with_sync%2C_blanking_and_burst%2C_4_January_1982.pdf, as ZX-Uno lays it [C]. Its frame sync begins on the interrupt's line, the emulator's line 0, and the raster's first row is the emulator's line 8, after the eight ULA_VSYNC_LINES its src/ula.h holds the sync for.
-const SYNC_MIDDLE = 48,
-  ROWS_BEFORE = 8
+// The 6C001 holds its line sync for 32 of its 448 pixel clocks, from clock 344 to 375, 24 after its blanking starts, and its frame sync for four whole lines from the interrupt, with no line pulses inside it [D], its gates as emu-russia's netlist traces them from the die: https://github.com/emu-russia/ula. The emulator starts each row of its raster at the line sync's leading edge, so the pulse's middle stands at sample 16 [A], its src/spectrum.h: https://github.com/tulinmola/colophon-emulator/blob/b7e1b8b/src/spectrum.h, and raises the interrupt, where the frame sync begins, 52 T-states into the row four above its first [E], by the frames and line_origin in its src/ula.c: https://github.com/tulinmola/colophon-emulator/blob/b7e1b8b/src/ula.c. The encoder starts each line, and so the field, at a row's sync middle, so the field is taken 44 T-states early, a rounding.
+const SYNC_MIDDLE = 16,
+  ROWS_BEFORE = 4
 
 // Nothing filters the luminance: Ȳ goes to TR1's base through R48 2K2 over R50 4K7, and the chroma is added at its collector [A], the Issue 3 parts list and the service manual §5.2.6.
 const UNFILTERED = { answer: () => [1, 0], taps: 1 }

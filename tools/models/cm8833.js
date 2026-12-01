@@ -169,14 +169,14 @@ const SCREEN_CORNER = Math.hypot(SCREEN.halfWidth, SCREEN.halfHeight),
   SURROUND_DEPTH = GLASS_LIP + sagitta(SCREEN.halfHeight) - HAIRLINE,
   BORE_DEPTH = GLASS_LIP + sagitta(SCREEN_CORNER) + BORE_PAST
 
-// The picture is the whole beam path a +2 draws, 456 samples by 311 lines, its paper at samples 152 to 407 and lines 55 to 246 [A], the emulator's cli/main.c: https://github.com/tulinmola/colophon-emulator/blob/dca421e/cli/main.c. A sample is half a T-state of the +2's 3546895 Hz clock, SPECTRUM_PLUS2_CLOCK_HERTZ in the emulator's src/spectrum.h; its line sync's middle stands at sample 38, and its frame sync began 8 lines before its first row [E], as src/js/models/tea2000.js reads them.
+// The picture is the whole beam path a +2 draws, 456 samples by 311 lines, its paper at samples 130 to 385 and lines 59 to 250 [A], the emulator's cli/main.c: https://github.com/tulinmola/colophon-emulator/blob/b7e1b8b/cli/main.c. A sample is half a T-state of the +2's 3546895 Hz clock, SPECTRUM_PLUS2_CLOCK_HERTZ in the emulator's src/spectrum.h; its line sync's middle stands at sample 16, and its frame sync began 120 samples into the row four above its first [E], as src/js/models/tea2000.js reads them.
 // Philips sizes the picture on a cross-hatch, turning R485 "until 14 blocks correspond with a width of 26 cm" and R353 "until 10 blocks correspond with a height of 18.5 cm" [A], service manual p. 2. The PM5515 it names draws its vertical lines from twenty times the line's frequency [A], its service manual p. 4-10: https://archive.org/download/philips_pm5515_pm5516_pm5518/pm5515_pm5516_pm5518_text.pdf, 3.2 µs apart; the PM5519, which the CM8533's manual names for the same adjustments [A], its p. 3: https://archive.org/download/manual_CM8533_SM_PHILIPS_EN_DE/CM8533_SM_PHILIPS_EN_DE_text.pdf, gives "17 vertical lines … (distance 3.2 µs)" and "13 horizontal lines (distance 24 lines)" [A], its service manual p. 29: https://archive.org/download/philips_pm5519/pm5519.pdf. So a microsecond is 5.80 mm on the glass and a line 0.771 [E], and the useful screen shows 48.4 µs by 273 lines.
 // The centring "can be adjusted with R450" and "with R364" [A], service manual p. 2, which names no target, and the owner turns H. CENTRING besides: the cross-hatch is taken centred on the glass, a choice. Its first vertical line stands 12.4 µs after the line blanking's edge, the 12 µs blanking "finished delayed by 0.4 µs" [A], the PM5519's pp. 20–21, so the ninth of seventeen, at the middle, stands 12.4 + 8 × 3.2 µs after it, 34.15 µs after the line sync's middle, the sync lasting 4.7 µs after a front porch of 1.5 [E], ITU-R BT.470-6, Table 1-1: https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.470-6-199811-S!!PDF-E.pdf. Where its horizontal lines stand in the field is not given; the cross-hatch's middle line is taken on PAL's active field's, 166.25 lines after the field sync's first edge [E], as tools/models/kv1400.js takes it, a choice.
 const RASTER = { columns: 456, rows: 311 },
   CLOCK = 3546895,
   SAMPLES_A_MICROSECOND = (2 * CLOCK) / 1e6,
-  LINE_SYNC_MIDDLE = 38,
-  ROWS_AFTER_FIELD_SYNC = 8,
+  LINE_SYNC_MIDDLE = 16,
+  FIELD_SYNC = { rowsAbove: 4, samplesInto: 120 },
   CROSSHATCH = {
     block: 3.2,
     blockLines: 24,
@@ -193,6 +193,7 @@ const RASTER = { columns: 456, rows: 311 },
   MICROSECOND = CROSSHATCH.width / (CROSSHATCH.across * CROSSHATCH.block),
   SAMPLE = MICROSECOND / SAMPLES_A_MICROSECOND,
   LINE = CROSSHATCH.height / (CROSSHATCH.down * CROSSHATCH.blockLines),
+  ROWS_AFTER_FIELD_SYNC = FIELD_SYNC.rowsAbove - FIELD_SYNC.samplesInto / RASTER.columns,
   CROSSHATCH_MIDDLE =
     CROSSHATCH.firstLine + CROSSHATCH.middleLine * CROSSHATCH.block - FRONT_PORCH - LINE_SYNC / 2,
   SHOWN_MIDDLE = [
