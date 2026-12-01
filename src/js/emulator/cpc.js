@@ -103,9 +103,6 @@ export default class Cpc extends Machine {
   // [E].
   fullScale = 10200
 
-  // Whether it reads discs: through an interface of its own, or a DDI-1's.
-  discInterface
-
   // The room a disc and a tape are each given here, which an image must
   // stand inside.
   discCapacity
@@ -116,17 +113,14 @@ export default class Cpc extends Machine {
   #tapeAt
 
   // A drive standing beside it, where one does, brings its interface.
-  static async create(signal, { anisotropy, computer, language, drive }) {
-    const { versions, interfaceBuiltIn, boot } = COMPUTERS[computer],
-      { image, maker } = versions[language],
-      interfaced = interfaceBuiltIn || drive != null,
+  static async create({ anisotropy, computer, language, drive }) {
+    const { versions, boot } = COMPUTERS[computer],
+      { maker } = versions[language],
+      interfaced = Cpc.readsDiscs({ computer, drive }),
       module = await createModule(),
-      fetching = interfaced
-        ? [fetchFirmware(image, signal), fetchFirmware(DISC_IMAGE, signal)]
-        : [fetchFirmware(image, signal)],
       // An image answering to its pin is the length that pin was taken over,
       // so the room it lands in is settled before it is fetched.
-      [rom, amsdos] = await Promise.all(fetching),
+      [rom, amsdos] = await Cpc.fetchFirmware({ computer, language, drive }),
       romAt = module._desk_rom(),
       bootMachine = () => boot(module, maker, interfaced)
 
@@ -141,12 +135,29 @@ export default class Cpc extends Machine {
     bootMachine()
     module._desk_make_resampler()
 
-    return new Cpc(module, { anisotropy, boot: bootMachine, discInterface: interfaced })
+    return new Cpc(module, { anisotropy, boot: bootMachine })
   }
 
-  constructor(module, { anisotropy, boot, discInterface }) {
+  // Whether it reads discs: through an interface of its own, or a DDI-1's.
+  static readsDiscs({ computer, drive }) {
+    const { interfaceBuiltIn } = COMPUTERS[computer]
+
+    return interfaceBuiltIn || drive != null
+  }
+
+  // The firmware it boots with, and AMSDOS after it where it reads discs.
+  static fetchFirmware({ computer, language, drive }) {
+    const { image } = COMPUTERS[computer].versions[language],
+      interfaced = Cpc.readsDiscs({ computer, drive }),
+      fetching = interfaced
+        ? [fetchFirmware(image), fetchFirmware(DISC_IMAGE)]
+        : [fetchFirmware(image)]
+
+    return Promise.all(fetching)
+  }
+
+  constructor(module, { anisotropy, boot }) {
     super(module, { boot, codes: COLOUR_CODES, signals: SIGNALS, guesses: {}, anisotropy })
-    this.discInterface = discInterface
     this.#discAt = module._desk_disc()
     this.discCapacity = module._desk_disc_capacity()
     this.#tapeAt = module._desk_tape()

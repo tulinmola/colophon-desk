@@ -25,6 +25,12 @@ const GAP = 0.03,
 // drive standing on its own leads it from all of itself.
 const BUILT_IN_DRIVE_PARTS = ["drive", "drive-lamp", "drive-plate", "eject-button"]
 
+// What a reader kept waiting is told is still coming: of the machine, only its
+// firmware is fetched, and of a disc or a cassette, the hand its label is
+// written in as well as its model.
+const FIRMWARE = "the firmware",
+  HANDWRITING = "the handwriting"
+
 // No source here gives the colour of a lamp alight, and the lenses were sampled with the computer standing off, so a lamp glowing in its lens's own hue, and how brightly, are both guesses.
 const LAMP_GLOW = 1
 
@@ -34,6 +40,24 @@ function lit(lens, glow) {
   lens.emissiveIntensity = glow
 
   return lens
+}
+
+// The keys a machine holds down, once it stands. One that never stands is
+// told of by the load that started it, so its keys fail unreported.
+function keysOf(starting) {
+  const holding = starting.then(machine => machine.keys)
+
+  holding.catch(() => null)
+
+  return holding
+}
+
+// The hand a disc's label and a cassette's are written in, counted once
+// however many of them stand.
+function handwritingFor(tally) {
+  const writing = loadHandwriting()
+
+  return tally.expect(writing, HANDWRITING)
 }
 
 // How far forward the computer's cabinet reaches.
@@ -87,13 +111,24 @@ export default class Desk {
   // on the aerial and the set's receiver, or nothing before a monitor.
   #signalPath = []
 
+  // The firmware a desk asked for would start with, fetched ahead of its
+  // loading. One that cannot be had yet is fetched again as the desk loads,
+  // which says so.
+  static fetchFirmware({ computer, language, pieces }) {
+    const Machine = RUNNING[computer].machine,
+      { drive } = pieces,
+      fetching = Machine.fetchFirmware({ computer, language, drive })
+
+    fetching.catch(() => null)
+  }
+
   // The pieces come by their kind, as monitor, television, drive, recorder or
   // joystick, each named as its model is; a computer with no aerial output of its own stands
   // before a television with its modulator, and one with a power supply of its
-  // own stands with it whatever else is chosen. The signal, where given, stops
-  // the machine's firmware being fetched for a desk no longer wanted. It runs
-  // a computer before a display it is offered with.
-  async load({ computer, language, pieces }, { anisotropy, studio, signal }) {
+  // own stands with it whatever else is chosen. The machine, every model and
+  // the hand its media are labelled in are the things the tally given counts.
+  // It runs a computer before a display it is offered with.
+  async load({ computer, language, pieces }, { anisotropy, studio, tally }) {
     const { monitor, television, drive } = pieces,
       both = monitor != null && television != null,
       displayKind = monitor == null ? "television" : "monitor",
@@ -110,36 +145,33 @@ export default class Desk {
       throw new Error(`The desk does not run the ${computer} with ${named}`)
     }
 
-    // The computer's keys go down as the machine holds them, so the models
-    // wait on the machine, and a machine that never starts loads none.
+    // The computer's keys go down as the machine holds them, so its caps are
+    // lettered once the machine stands; everything else comes while it starts.
     const running = RUNNING[computer],
-      machine = await running.machine.create(signal, {
-        anisotropy,
-        computer,
-        language,
-        displayKind,
-        drive
-      }),
+      Machine = running.machine,
+      creating = Machine.create({ anisotropy, computer, language, displayKind, drive }),
+      starting = tally.expect(creating, FIRMWARE),
+      holding = keysOf(starting),
       { modulator, alongside = [] } = known,
       fed = television == null || modulator == null ? {} : { modulator },
       supplies = Object.fromEntries(alongside.map(each => [PIECES[each].kind, each])),
       standing = { ...pieces, ...fed, ...supplies },
       kinds = Object.keys(standing),
       loadingPieces = Object.values(standing).map(name =>
-        Model.load(name, { anisotropy, language })
+        Model.load(name, { anisotropy, language, tally })
       ),
-      readsDiscs = running.disc != null && machine.discInterface,
-      written = { anisotropy, language },
-      loadingDisc = readsDiscs ? this.#loadWritten(running.disc, written) : null,
-      loadingCassette =
-        running.cassette == null ? null : this.#loadWritten(running.cassette, written),
+      readsDiscs = running.disc != null && Machine.readsDiscs({ computer, drive }),
+      media = [readsDiscs ? running.disc : null, running.cassette ?? null],
+      written = { anisotropy, language, tally },
+      [loadingDisc, loadingCassette] = this.#loadMedia(media, written),
       loading = [
-        Model.load(computer, { anisotropy, keys: machine.keys, language }),
+        starting,
+        Model.load(computer, { anisotropy, keys: holding, language, tally }),
         Promise.all(loadingPieces),
         loadingDisc,
         loadingCassette
       ],
-      [model, models, disc, cassette] = await Promise.all(loading),
+      [machine, model, models, disc, cassette] = await Promise.all(loading),
       byKind = {}
 
     for (const [index, kind] of kinds.entries()) {
@@ -363,10 +395,17 @@ export default class Desk {
     return { parts: [badge, lamp], face }
   }
 
-  // A disc's label and a cassette's are written in a hand whose font comes
-  // with them.
-  async #loadWritten(name, { anisotropy, language }) {
-    const loading = [Model.load(name, { anisotropy, language }), loadHandwriting()],
+  // A disc's label and a cassette's are written in one hand, whose font comes
+  // with them; a medium not standing is named by null.
+  #loadMedia(names, options) {
+    const labelled = names.some(name => name != null),
+      writing = labelled ? handwritingFor(options.tally) : null
+
+    return names.map(name => (name == null ? null : this.#loadWritten(name, writing, options)))
+  }
+
+  async #loadWritten(name, writing, options) {
+    const loading = [Model.load(name, options), writing],
       [written] = await Promise.all(loading)
 
     return written

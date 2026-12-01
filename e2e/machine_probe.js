@@ -21,14 +21,13 @@ const MACHINES = {
 // own did, as it was made, so the whole of its boot is run however long its
 // firmware took to fetch.
 export default async function machineAtPrompt(computer, language, displayKind, drive) {
-  const made = new AbortController(),
-    machine = await MACHINES[computer].create(made.signal, {
-      anisotropy: 1,
-      computer,
-      language,
-      displayKind,
-      drive
-    })
+  const machine = await MACHINES[computer].create({
+    anisotropy: 1,
+    computer,
+    language,
+    displayKind,
+    drive
+  })
 
   let clock = performance.now()
 

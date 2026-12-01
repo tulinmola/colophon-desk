@@ -4,7 +4,8 @@ const FACE = new URL("../../assets/fonts/PatrickHand-Regular.ttf", import.meta.u
   FAMILY = "Patrick Hand"
 
 // A desk taken down and stood up again would otherwise add the same face to the
-// page a second time, and the page keeps every one it is given.
+// page a second time, and the page keeps every one it is given. A face that
+// could not be had is forgotten, to be fetched afresh when next asked for.
 let writing = null
 
 async function addFace() {
@@ -15,8 +16,19 @@ async function addFace() {
   document.fonts.add(loaded)
 }
 
+function forget() {
+  writing = null
+}
+
 function loadHandwriting() {
-  writing ??= addFace()
+  const asked = writing != null
+
+  if (asked) {
+    return writing
+  }
+
+  writing = addFace()
+  writing.catch(forget)
 
   return writing
 }

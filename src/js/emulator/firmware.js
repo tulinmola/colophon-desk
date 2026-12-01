@@ -15,10 +15,13 @@
 const IMAGES = {
   // The 464's firmware, "IC103 TMM-23256P-1950" [A], CPC464 Service Manual
   // p. 17: https://archive.org/details/Amstrad_CPC464_Service_Manual_1985_Amstrad_Consumer_Electronics,
-  // from Caprice32's copy, as the emulator's own tools/fetch-roms.sh pins it.
+  // from Caprice32's copy at a fixed commit, the bytes the emulator's own
+  // tools/fetch-roms.sh pins.
   cpc464: {
     sha256: "00960d9bf75b2b90856c970f1aa078e1e2aa028b2c104f1dded0262f5d37b15e",
-    parts: ["https://raw.githubusercontent.com/ColinPitrat/caprice32/master/rom/cpc464.rom"]
+    parts: [
+      "https://raw.githubusercontent.com/ColinPitrat/caprice32/5fb4644f79ab53b04b36d3492f5c766684d8ecef/rom/cpc464.rom"
+    ]
   },
   // The Spanish 464's firmware, whole as zenzx keeps it at the commit the
   // French 6128's is taken from: https://github.com/ha1tch/zenzx. It differs
@@ -52,24 +55,30 @@ const IMAGES = {
   // The 664's firmware, Amstrad part 40022, "IC103 TMM-23256P-1952 40022" [A],
   // CPC664 Service Manual p. 21:
   // https://archive.org/details/amstrad-cpc-664-service-manual, from
-  // Caprice32's copy, as the emulator's own tools/fetch-roms.sh pins it.
+  // Caprice32's copy at a fixed commit, the bytes the emulator's own
+  // tools/fetch-roms.sh pins.
   cpc664: {
     sha256: "1fcb20cf169f170774bf94954db9372c95edd038a5cb8e5199774552b93f8747",
-    parts: ["https://raw.githubusercontent.com/ColinPitrat/caprice32/master/rom/cpc664.rom"]
+    parts: [
+      "https://raw.githubusercontent.com/ColinPitrat/caprice32/5fb4644f79ab53b04b36d3492f5c766684d8ecef/rom/cpc664.rom"
+    ]
   },
-  // The UK 6128's firmware, from Caprice32's copy, as the emulator's own
-  // tools/fetch-roms.sh pins it: https://github.com/ColinPitrat/caprice32
+  // The UK 6128's firmware, from Caprice32's copy at a fixed commit, the
+  // bytes the emulator's own tools/fetch-roms.sh pins:
+  // https://github.com/ColinPitrat/caprice32
   cpc6128: {
     sha256: "31c3668c67bea027dab698ece233c9434d9324f9ba7dac84db58f400b6689562",
-    parts: ["https://raw.githubusercontent.com/ColinPitrat/caprice32/master/rom/cpc6128.rom"]
+    parts: [
+      "https://raw.githubusercontent.com/ColinPitrat/caprice32/5fb4644f79ab53b04b36d3492f5c766684d8ecef/rom/cpc6128.rom"
+    ]
   },
   // Amstrad part 40038, the Spanish 6128's firmware, joined from the two
-  // halves Arnold keeps: https://github.com/rofl0r/arnold
+  // halves Arnold keeps at a fixed commit: https://github.com/rofl0r/arnold
   cpc6128es: {
     sha256: "49c5b2da99bf3230dec3e4bfbb136609ae5f8d250d8920be0ebda1e5a256f88a",
     parts: [
-      "https://raw.githubusercontent.com/rofl0r/arnold/master/roms/cpc6128s/os.rom",
-      "https://raw.githubusercontent.com/rofl0r/arnold/master/roms/cpc6128s/basic.rom"
+      "https://raw.githubusercontent.com/rofl0r/arnold/e5dce08964f94add100f7db992a6d0e49fe74f01/roms/cpc6128s/os.rom",
+      "https://raw.githubusercontent.com/rofl0r/arnold/e5dce08964f94add100f7db992a6d0e49fe74f01/roms/cpc6128s/basic.rom"
     ]
   },
   // The French 6128's firmware, the AZERTY machine's, whole as zenzx keeps it
@@ -110,10 +119,12 @@ const IMAGES = {
     ]
   },
   // The ROM the disc interface brings, from Caprice32's copy of Amstrad's
-  // image: https://github.com/ColinPitrat/caprice32
+  // image at a fixed commit: https://github.com/ColinPitrat/caprice32
   amsdos: {
     sha256: "ea65e0fb44ee93ede4b6c507509b7e5ddf497fb7155023bea91ef229469fa04d",
-    parts: ["https://raw.githubusercontent.com/ColinPitrat/caprice32/master/rom/amsdos.rom"]
+    parts: [
+      "https://raw.githubusercontent.com/ColinPitrat/caprice32/5fb4644f79ab53b04b36d3492f5c766684d8ecef/rom/amsdos.rom"
+    ]
   }
 }
 
@@ -178,11 +189,11 @@ function keep(sha256, bytes) {
   }
 }
 
-async function fetchParts(parts, signal) {
+async function fetchParts(parts) {
   const pieces = []
 
   for (const url of parts) {
-    const response = await fetch(url, { signal })
+    const response = await fetch(url)
 
     if (!response.ok) {
       throw new Error(`${url} answered ${response.status}`)
@@ -205,7 +216,7 @@ async function fetchParts(parts, signal) {
   return image
 }
 
-export default async function fetchFirmware(name, signal) {
+async function imageOf(name) {
   const { sha256, parts } = IMAGES[name],
     kept = readKept(sha256)
 
@@ -218,7 +229,7 @@ export default async function fetchFirmware(name, signal) {
     }
   }
 
-  const image = await fetchParts(parts, signal),
+  const image = await fetchParts(parts),
     digest = await digestOf(image),
     pinned = digest == sha256
 
@@ -229,4 +240,25 @@ export default async function fetchFirmware(name, signal) {
   keep(sha256, image)
 
   return image
+}
+
+// Each image still coming, by its name: one asked for again before it has come
+// is waited on, not fetched twice. Once come, it answers from the reader's
+// storage, or is fetched afresh where it could not be had or kept.
+const coming = new Map()
+
+export default function fetchFirmware(name) {
+  const awaited = coming.has(name)
+
+  if (awaited) {
+    return coming.get(name)
+  }
+
+  const fetching = imageOf(name),
+    arrived = () => coming.delete(name)
+
+  coming.set(name, fetching)
+  fetching.then(arrived, arrived)
+
+  return fetching
 }

@@ -46,9 +46,9 @@ export default class LineUp {
     this.#distance = FRAME_HEIGHT / (2 * Math.tan(halfField))
   }
 
-  async load(computers, { anisotropy, studio }) {
+  async load(computers, { anisotropy, studio, tally }) {
     const loading = computers.map(({ name, language }) =>
-        Model.load(name, { anisotropy, small: true, language })
+        Model.load(name, { anisotropy, small: true, language, tally })
       ),
       models = await Promise.all(loading)
 

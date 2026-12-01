@@ -66,11 +66,10 @@ export default class Spectrum extends Machine {
 
   fullScale
 
-  static async create(signal, { anisotropy, computer, language, displayKind }) {
-    const { versions, boot } = SPECTRUMS[computer],
-      image = versions[language],
+  static async create({ anisotropy, computer, language, displayKind }) {
+    const { boot } = SPECTRUMS[computer],
       module = await createModule(),
-      rom = await fetchFirmware(image, signal),
+      rom = await Spectrum.fetchFirmware({ computer, language }),
       romAt = module._desk_rom(),
       bootMachine = () => boot(module, displayKind)
 
@@ -79,6 +78,13 @@ export default class Spectrum extends Machine {
     module._desk_make_resampler()
 
     return new Spectrum(module, { anisotropy, computer, displayKind, boot: bootMachine })
+  }
+
+  // The firmware it boots with.
+  static fetchFirmware({ computer, language }) {
+    const image = SPECTRUMS[computer].versions[language]
+
+    return fetchFirmware(image)
   }
 
   constructor(module, { anisotropy, computer, displayKind, boot }) {

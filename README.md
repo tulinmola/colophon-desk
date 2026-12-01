@@ -208,8 +208,8 @@ Every figure is cited at the line that uses it. This is the other view: what the
 **The firmware.**
 
 - [Amstrad's permission](https://worldofspectrum.net/app/themes/wosc-classic/static/legacy/amstrad-roms.txt) — Cliff Lawson's 1999 answer, under which these images are fetched, and which the emulator's own `tools/fetch-roms.sh` records in full along with what it does not reach.
-- [Arnold](https://github.com/rofl0r/arnold) — the two halves of the Spanish 6128's firmware, Amstrad part 40038, which the page joins and checks against its pin.
-- [Caprice32](https://github.com/ColinPitrat/caprice32) — the UK 464's firmware, the 664's and the UK 6128's, and Amstrad's AMSDOS image, the ROM the disc interface brings, whose own format table gives the filler byte the tests' discs are formatted with.
+- [Arnold](https://github.com/rofl0r/arnold) — at a fixed commit, the two halves of the Spanish 6128's firmware, Amstrad part 40038, which the page joins and checks against its pin.
+- [Caprice32](https://github.com/ColinPitrat/caprice32) — at a fixed commit, the UK 464's firmware, the 664's and the UK 6128's, and Amstrad's AMSDOS image, the ROM the disc interface brings, whose own format table gives the filler byte the tests' discs are formatted with.
 - [zenzx](https://github.com/ha1tch/zenzx) — at a fixed commit, the Spanish and French 464s' firmware and the French 6128's, whole, the 48K's, and the halves of the +2's chip, British and Spanish.
 - [Bread80's disassembly of the 6128's firmware](https://github.com/Bread80/CPC6128-Firmware-Source) — the maker's name the firmware starts up with, read from the board's links.
 
@@ -250,6 +250,10 @@ Every figure is cited at the line that uses it. This is the other view: what the
 - [Sony KV-1320UB service manual](https://archive.org/download/manualslib-id-3799783/55e2c9.pdf) — Sony's own UK IF curve, the chroma half down.
 - [The emulator's CPC](https://github.com/tulinmola/colophon-emulator/blob/e0ab265/src/cpc.h) — where the CPC's line sync stands in its raster, which a television times its picture from.
 - The emulator's Spectrum, [its ULA](https://github.com/tulinmola/colophon-emulator/blob/b7e1b8b/src/ula.h), [the ULA's frames](https://github.com/tulinmola/colophon-emulator/blob/b7e1b8b/src/ula.c) and [its raster](https://github.com/tulinmola/colophon-emulator/blob/b7e1b8b/src/spectrum.h) — where a Spectrum's line sync and frame sync stand in its raster, and the +2's line as it reads the 128's oscillogram.
+
+**The page.**
+
+- [Nielsen's _Response Times: The 3 Important Limits_](https://www.nngroup.com/articles/response-times-3-important-limits/) — the second a wait may last before the page shows it, and the ten before it says what it is still waiting for.
 
 **The drawing.**
 

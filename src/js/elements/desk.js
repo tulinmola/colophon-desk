@@ -18,18 +18,24 @@ class DeskElement extends Element {
   #loading
   #observer
   #renderer
+  #tally
 
   init() {
     const renderer = new WebGPURenderer({ alpha: true, antialias: true }),
       canvas = renderer.domElement,
-      resized = this.onResized.bind(this)
+      resized = this.onResized.bind(this),
+      tally = document.createElement("colophon-loading"),
+      line = document.createElement("progress")
 
     renderer.setPixelRatio(devicePixelRatio)
     renderer.toneMapping = NeutralToneMapping
     renderer.autoClear = false
-    this.prepend(canvas)
+    line.ariaLabel = "Loading"
+    tally.append(line)
+    this.prepend(canvas, tally)
     this.#canvas = canvas
     this.#renderer = renderer
+    this.#tally = tally
     this.#observer = new ResizeObserver(resized)
     this.#observer.observe(canvas)
     this.#loading = this.#load()
@@ -50,13 +56,23 @@ class DeskElement extends Element {
     this.#renderer.setSize(width, height, false)
   }
 
+  // One that does not stand says why, and offers to be stood afresh; its
+  // failure is left to the promise nobody else took, which is where the page
+  // reports it.
   async #load() {
+    try {
+      return await this.#stand()
+    } catch (problem) {
+      this.#tally.fail(problem, () => this.#again())
+      throw problem
+    }
+  }
+
+  async #stand() {
     const renderer = this.#renderer,
-      { signal } = this
-
-    await renderer.init()
-
-    const studio = new Studio(renderer),
+      tally = this.#tally,
+      { signal } = this,
+      studio = await Studio.open(renderer),
       desk = new Desk(),
       anisotropy = renderer.getMaxAnisotropy(),
       asked = {
@@ -64,7 +80,7 @@ class DeskElement extends Element {
         language: this.getAttribute("language") ?? ENGLISH,
         pieces: this.#piecesAsked()
       },
-      options = { anisotropy, studio, signal },
+      options = { anisotropy, studio, tally },
       standing = { desk, studio }
 
     try {
@@ -89,6 +105,13 @@ class DeskElement extends Element {
     renderer.setAnimationLoop(now => this.#frame(desk, now))
 
     return standing
+  }
+
+  // The same desk, standing in this one's place from the start.
+  #again() {
+    const fresh = this.cloneNode()
+
+    this.replaceWith(fresh)
   }
 
   #piecesAsked() {

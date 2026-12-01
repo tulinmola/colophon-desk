@@ -24,6 +24,46 @@ test("the desk stands once its machine has booted", async function ({ page }) {
   await expect(options).toBeVisible({ timeout: 30000 })
 })
 
+test("a desk fetches its models while its firmware is still coming", async function ({ page }) {
+  const fetched = []
+
+  page.on("request", function (request) {
+    const url = request.url(),
+      { pathname } = new URL(url),
+      model = pathname.endsWith(".glb") && request.resourceType() == "fetch",
+      name = pathname.split("/").at(-1)
+
+    if (model) {
+      fetched.push(name)
+    }
+  })
+  await page.route("**/*.rom", function () {})
+  await page.goto("/desk.html")
+
+  await expect
+    .poll(() => fetched.toSorted(), SLOW_WAIT)
+    .toEqual(["cf2.glb", "cpc6128.glb", "ctm644.glb"])
+})
+
+test("a desk whose firmware could not be fetched says so, and trying again stands it afresh", async function ({
+  page
+}) {
+  const loading = page.locator("colophon-loading")
+
+  await page.route("**/*.rom", route => route.fulfill({ status: 404 }))
+  await page.goto("/desk.html")
+
+  await expect(loading.locator("output")).toHaveText("The firmware could not be loaded.", SLOW_WAIT)
+
+  await page.unroute("**/*.rom")
+  await loading.getByRole("button", { name: "Try again" }).click()
+
+  await expect(page.locator("colophon-options")).toBeVisible(SLOW_WAIT)
+  await expect(page.locator("colophon-desk")).toHaveCount(1)
+  await expect(page.locator("colophon-desk canvas")).toHaveCount(1)
+  await expect(page.locator("colophon-loading")).toBeHidden()
+})
+
 // Nothing on this machine moves on its own at the prompt, so a picture that
 // changed has been typed on.
 test("a keystroke let go of within the frame still reaches the machine", async function ({ page }) {

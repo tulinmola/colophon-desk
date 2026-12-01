@@ -19,6 +19,10 @@ const PANEL_ARRIVING = [
   ],
   WORDS_LEAVING = [{ opacity: 1 }, { opacity: 0 }]
 
+// What a reader kept waiting while a desk is made ready to be drawn is told is
+// still coming.
+const SHADERS = "the desk's shaders"
+
 // How far a press moves before it is a drag, in CSS pixels, beyond a finger's wobble in a tap, and how far a drag the whole width of what it holds turns it, across or down, in radians. Presentation choices.
 const DRAGGED = 10,
   TURN_ACROSS = Math.PI
@@ -198,6 +202,18 @@ function addressOf(computer) {
   return address
 }
 
+// A desk as the desk itself is asked for it: each piece chosen under the name
+// of its kind.
+function askedOf(computer, { language, chosen }) {
+  const pieces = {}
+
+  for (const piece of chosen) {
+    pieces[PIECES[piece].kind] = piece
+  }
+
+  return { computer: computer.name, language, pieces }
+}
+
 // A main-button drag on the element turns what it shows, in radians across
 // and down, until let go; the click it ends in is stopped on the link holding
 // it, where an engine may aim it, but the keyboard's click is not.
@@ -328,6 +344,7 @@ class Showroom {
   #lineUpSection
   #main
   #onFrame
+  #opened
   #optionsPanel = null
   #panel
   #renderer
@@ -338,6 +355,7 @@ class Showroom {
   #showing = null
   #stage
   #studio
+  #tally
   #title
   #titled
   #travelling = false
@@ -396,6 +414,7 @@ class Showroom {
     this.#setUpLink = setUpLink
     this.#setUpSection = setUpSection
     this.#stage = stage
+    this.#tally = main.querySelector("colophon-loading")
     this.#title = main.querySelector(".line-up h2")
     this.#titled = document.title
     this.#form.addEventListener("change", event => this.onChanged(event))
@@ -412,12 +431,8 @@ class Showroom {
     observer.observe(canvas)
   }
 
-  async start() {
-    const renderer = this.#renderer
-
-    await renderer.init()
-    this.#anisotropy = renderer.getMaxAnisotropy()
-    this.#studio = new Studio(renderer)
+  start() {
+    this.#opened = Studio.open(this.#renderer)
     this.#ask()
     this.#travel()
   }
@@ -564,6 +579,8 @@ class Showroom {
 
   // One journey at a time, each to wherever the address last asked for, so the
   // browser's own Back and Forward may be pressed as often as the reader likes.
+  // A journey that could not go on is the last: the page stands where it
+  // stopped, and trying again loads it afresh.
   async #travel() {
     if (this.#travelling) {
       return
@@ -574,9 +591,15 @@ class Showroom {
 
     let there = this.#isThere()
 
-    while (!there) {
-      await this.#stepToward(this.#wanted)
-      there = this.#isThere()
+    try {
+      while (!there) {
+        await this.#stepToward(this.#wanted)
+        there = this.#isThere()
+      }
+    } catch (problem) {
+      this.#halt(problem)
+
+      return
     }
 
     this.#main.ariaBusy = "false"
@@ -620,10 +643,14 @@ class Showroom {
     return this.#switchOn(desk)
   }
 
-  // Where the page first stands, carried there from nowhere.
-  #open(computer, desk) {
+  // Where the page first stands, carried there from nowhere once it can draw;
+  // a desk asked for first that does not start is opened from again.
+  async #open(computer, desk) {
     const inLineUp = computer == null,
       running = desk != null
+
+    this.#studio = await this.#opened
+    this.#anisotropy = this.#renderer.getMaxAnisotropy()
 
     if (inLineUp) {
       return this.#openLineUp()
@@ -877,7 +904,7 @@ class Showroom {
   async #loadSetUp(computer) {
     const setUp = new SetUp(),
       { language } = this.#letteredOf(computer),
-      seenSmall = { anisotropy: this.#anisotropy, small: true, language },
+      seenSmall = { anisotropy: this.#anisotropy, small: true, language, tally: this.#tally },
       options = { ...this.#options(), language },
       loading = [Model.load(computer.name, seenSmall), setUp.load(computer, options)],
       [model] = await Promise.all(loading)
@@ -889,33 +916,39 @@ class Showroom {
 
   // A desk switched on is loaded afresh, its models seen close, and its
   // shaders are compiled as it will first be seen, so that nothing waits on
-  // them once it is drawn. One that does not start is not switched on: the
-  // address goes back to its set-up, which says why.
-  async #loadDesk(computer, { language, chosen }) {
+  // them once it is drawn: one of the things the reader is kept waiting for,
+  // counted with the rest from the start. One that does not start is not
+  // switched on: the address goes back to its set-up, which says why.
+  async #loadDesk(computer, desk) {
     const loaded = new Desk(),
-      asked = { computer: computer.name, language, pieces: {} },
-      options = this.#options()
-
-    for (const piece of chosen) {
-      asked.pieces[PIECES[piece].kind] = piece
-    }
+      asked = askedOf(computer, desk),
+      options = this.#options(),
+      loading = loaded.load(asked, options),
+      compilation = this.#compiled(loaded, loading),
+      compiling = this.#tally.expect(compilation, SHADERS)
 
     try {
-      await loaded.load(asked, options)
+      await Promise.all([loading, compiling])
     } catch (problem) {
       this.#refuse(computer, problem)
 
       return null
     }
 
+    return loaded
+  }
+
+  // A desk's shaders, compiled once it has loaded, as it will first be seen.
+  async #compiled(loaded, loading) {
+    await loading
+
     const canvas = this.#canvasSize(),
       frame = { left: 0, top: 0, ...canvas },
-      [{ pose }] = loaded.views(() => frame)
+      [{ pose }] = loaded.views(() => frame),
+      camera = this.#camera
 
-    pose.place(this.#camera, frame, canvas)
-    await this.#renderer.compileAsync(loaded.scene, this.#camera)
-
-    return loaded
+    pose.place(camera, frame, canvas)
+    await this.#renderer.compileAsync(loaded.scene, camera)
   }
 
   #standLineUp(lineUp) {
@@ -1008,13 +1041,18 @@ class Showroom {
     choice.outerHTML = displayChoiceOf(offered, kept ?? first)
   }
 
-  // What the form has chosen comes onto the desk, and the line says so.
+  // What the form has chosen comes onto the desk, and the line says so; the
+  // firmware it would be switched on with is fetched while it is set up.
   #choosePieces() {
-    const chosen = this.#piecesChosen(),
+    const computer = this.#showing,
+      chosen = this.#piecesChosen(),
+      { language } = this.#letteredOf(computer),
+      asked = askedOf(computer, { language, chosen }),
       framing = this.#framing()
 
     this.#tell()
     this.#drawn.choose(chosen, framing)
+    Desk.fetchFirmware(asked)
     this.#draw()
   }
 
@@ -1127,7 +1165,15 @@ class Showroom {
     reportError(problem)
     history.replaceState(null, "", address)
     this.#ask()
-    this.#trouble = `The ${computer.title} did not start: ${problem.message}`
+    this.#trouble = `The ${computer.title} did not start. ${problem.message}.`
+  }
+
+  // The page could not go on: the reader is told why, and so is the page, and
+  // trying again loads it afresh.
+  #halt(problem) {
+    reportError(problem)
+    this.#main.ariaBusy = "false"
+    this.#tally.fail(problem, () => location.reload())
   }
 
   #show() {
@@ -1141,7 +1187,7 @@ class Showroom {
   }
 
   #options() {
-    return { anisotropy: this.#anisotropy, studio: this.#studio }
+    return { anisotropy: this.#anisotropy, studio: this.#studio, tally: this.#tally }
   }
 
   // The section whatever is drawn stands in.

@@ -162,12 +162,12 @@ export default class SetUp {
   // with before a television, is loaded, so that choosing one never waits on it.
   async load(
     { name, displays, beside, alongside = [], modulator = null },
-    { anisotropy, studio, language }
+    { anisotropy, studio, language, tally }
   ) {
     const modulated = modulator != null,
       fed = modulated ? [modulator] : [],
       names = [...displays, ...fed, ...beside, ...alongside],
-      loading = names.map(each => Model.load(each, { anisotropy, small: true, language })),
+      loading = names.map(each => Model.load(each, { anisotropy, small: true, language, tally })),
       pieces = await Promise.all(loading)
 
     this.#name = name

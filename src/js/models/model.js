@@ -4,6 +4,9 @@ import KeycapMaterial from "./keycap_material"
 import Lead from "./lead"
 import ScreenMaterial from "./screen_material"
 
+// What a reader kept waiting is told is still coming.
+const MODELS = "the models"
+
 // A print is laid in the language asked for where it was drawn in it, and in
 // its model's own where it was not.
 function languageOf({ languages }, asked) {
@@ -46,7 +49,16 @@ export default class Model extends Group {
   #prints = []
   #versioned = []
 
-  static async load(name, { anisotropy, keys, small, language }) {
+  // Each model is one of the things the tally given counts, with its prints.
+  // The keys its caps go down with may come as a promise of them, which only
+  // the lettering of the caps waits on.
+  static load(name, { tally, ...options }) {
+    const loading = Model.#made(name, options)
+
+    return tally.expect(loading, MODELS)
+  }
+
+  static async #made(name, { anisotropy, keys, small, language }) {
     const url = new URL(`../../assets/models/${name}.glb`, import.meta.url),
       loader = new GLTFLoader(),
       gltf = await loader.loadAsync(url.href),
@@ -202,13 +214,14 @@ export default class Model extends Group {
   async #letter(keycaps, keys) {
     const [keycap] = keycaps,
       { legends, languages } = keycap.userData,
-      { print: atlas, language } = await this.#load(legends, keycap.userData),
+      loading = [this.#load(legends, keycap.userData), keys],
+      [{ print: atlas, language }, held] = await Promise.all(loading),
       settings = KeycapMaterial.settings(),
       shifting = keycap.geometry.hasAttribute("_SHIFT"),
       byPlastic = Map.groupBy(keycaps, lettered => lettered.material)
 
     for (const [plastic, caps] of byPlastic) {
-      const material = new KeycapMaterial(plastic, atlas, keys, settings, shifting)
+      const material = new KeycapMaterial(plastic, atlas, held, settings, shifting)
 
       for (const lettered of caps) {
         lettered.material = material

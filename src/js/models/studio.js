@@ -7,11 +7,25 @@ const ROOM_BLUR = 0.04,
   KEY = { position: [-0.8, 0.9, 0.6], intensity: 3.2 },
   RIM = { position: [0.4, 0.5, -1], intensity: 4.5 }
 
+const CANNOT_DRAW = "This browser cannot draw the desk"
+
 // One room's reflections light every scene the studio holds. They are kept as
 // the render target they were drawn into: disposing its texture alone frees
 // nothing on the GPU.
 export default class Studio {
   #reflections
+
+  // The studio opens once the renderer it lights scenes for has started; where
+  // the browser cannot start one, the reader is told so.
+  static async open(renderer) {
+    try {
+      await renderer.init()
+    } catch (cause) {
+      throw new Error(CANNOT_DRAW, { cause })
+    }
+
+    return new Studio(renderer)
+  }
 
   constructor(renderer) {
     const room = new RoomEnvironment(),

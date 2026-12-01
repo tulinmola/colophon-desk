@@ -99,6 +99,59 @@ test("the line-up draws every computer in a frame of its own", async function ({
   await expectDrawnInEvery(page, items)
 })
 
+test("the page shows a line before its script has come, and fills it as each computer arrives", async function ({
+  page
+}) {
+  const loading = page.locator("colophon-loading"),
+    line = loading.locator("progress"),
+    scripts = [],
+    models = []
+
+  await page.route(/\/js\/showroom\.js/u, route => scripts.push(route))
+  await page.route("**/*.glb", route => models.push(route))
+  await page.goto("/", { waitUntil: "commit" })
+
+  await expect(loading.locator("progress:indeterminate")).toBeVisible()
+
+  await expect.poll(() => scripts.length).toBe(1)
+  await scripts[0].continue()
+  await expect.poll(() => models.length, SLOW_WAIT).toBe(5)
+
+  await expect(line).toHaveJSProperty("max", 5)
+  await expect(line).toHaveJSProperty("value", 0)
+
+  await models[0].continue()
+
+  await expect(line).toHaveJSProperty("value", 1, SLOW_WAIT)
+
+  for (const model of models.slice(1)) {
+    await model.continue()
+  }
+
+  await arrived(page)
+
+  await expect(loading).toBeHidden()
+})
+
+test("a page that could not fetch its computers says so, and trying again loads it afresh", async function ({
+  page
+}) {
+  const loading = page.locator("colophon-loading")
+
+  await page.route("**/cpc664.glb", route => route.abort())
+  await page.goto("/")
+
+  await expect(loading.locator("output")).toHaveText("The models could not be loaded.", SLOW_WAIT)
+
+  await page.unroute("**/cpc664.glb")
+  await loading.getByRole("button", { name: "Try again" }).click()
+
+  await expect(page.locator(".line-up")).toBeVisible(SLOW_WAIT)
+  await arrived(page)
+  await expect(loading).toBeHidden()
+  await expectDrawnInEvery(page, page.locator(".line-up li[data-computer]"))
+})
+
 test("a computer chosen is set up under an address of its own", async function ({ page }) {
   const errors = errorsOf(page)
 
@@ -750,9 +803,64 @@ test("a desk that does not start leaves its set-up standing, which says why", as
   await expect(page).toHaveURL(/\?computer=cpc6128$/u)
   await expect(switchOn).toBeEnabled()
   await expect(switchOn).toHaveAccessibleDescription(
-    /^The CPC 6128 did not start: .+ answered 404$/u
+    "The CPC 6128 did not start. The firmware could not be loaded."
   )
+  await expect(page.locator("colophon-loading")).toBeHidden()
   await expectDrawnOnStage(page)
+})
+
+test("a desk asked for before two displays at once is refused, and leaves no line standing over its set-up", async function ({
+  page
+}) {
+  await page.goto("/?computer=cpc464&language=en&monitor=gt64&television=kv1400")
+  await arrived(page)
+
+  await expect(page).toHaveURL(/\?computer=cpc464$/u)
+  await expect(page.getByRole("button", { name: "Switch on" })).toHaveAccessibleDescription(
+    "The CPC 464 did not start. A desk stands before one display, a monitor or a television."
+  )
+  await expect(page.locator("colophon-loading")).toBeHidden()
+})
+
+test("the firmware a desk would start with is fetched while it is set up, in the language chosen, and a desk switched on before it has come says it is waiting for it, and fetches it no second time", async function ({
+  page
+}) {
+  const held = []
+
+  function namesHeld() {
+    const names = held.map(route => route.request().url().split("/").at(-1))
+
+    return names.toSorted()
+  }
+
+  await page.route("**/*.rom", route => held.push(route))
+  await page.goto("/?computer=cpc6128")
+  await arrived(page)
+
+  await expect.poll(namesHeld, SLOW_WAIT).toEqual(["amsdos.rom", "cpc6128.rom"])
+
+  await page.getByRole("radio", { name: /French/u }).check()
+
+  await expect
+    .poll(namesHeld, SLOW_WAIT)
+    .toEqual(["amsdos.rom", "cpc6128-french.rom", "cpc6128.rom"])
+
+  await page.getByRole("button", { name: "Switch on" }).click()
+
+  await expect(page.locator("colophon-loading output")).toHaveText(
+    "Still waiting for the firmware.",
+    SLOW_WAIT
+  )
+
+  for (const route of held) {
+    await route.continue()
+  }
+
+  await arrived(page)
+
+  await expect(page).toHaveURL(/language=fr/u)
+  await expect(page.locator("colophon-desk-controls")).toBeFocused()
+  expect(held).toHaveLength(3)
 })
 
 test("a 464 switched on before a television through its MP-1 stands at its desk, and before its green monitor with a DDI-1 beside it", async function ({
