@@ -1,4 +1,4 @@
-import { SLOW_WAIT, pointAt, scene, settled, stand } from "./desk_scene.js"
+import { SLOW_WAIT, pointAt, scene, settled, stand, standAs } from "./desk_scene.js"
 import { expect, test } from "@playwright/test"
 
 test("the desk lays a canvas the size of itself", async function ({ page }) {
@@ -249,17 +249,7 @@ test("a +2 before a monitor is heard", async function ({ page }) {
   const controls = page.locator("colophon-desk-controls")
 
   await listenIn(page)
-  await page.route("**/desk.html", async function (route) {
-    const response = await route.fetch(),
-      markup = await response.text(),
-      body = markup.replace(
-        'computer="cpc6128" monitor="ctm644"',
-        'computer="spectrumplus2" monitor="cm8833"'
-      )
-
-    return route.fulfill({ response, body })
-  })
-  await stand(page)
+  await standAs(page, 'computer="spectrumplus2" monitor="cm8833"')
   await expect(controls.getByRole("button", { name: "Sound" })).toHaveAttribute(
     "aria-pressed",
     "true"

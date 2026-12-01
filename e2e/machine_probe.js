@@ -7,19 +7,27 @@ const BOOT_MILLISECONDS = 6400,
   KEY_MILLISECONDS = 80,
   ADVANCE_MILLISECONDS = 80
 
-const MACHINES = { cpc664: Cpc, cpc6128: Cpc, spectrum48: Spectrum, spectrumplus2: Spectrum }
+const MACHINES = {
+  cpc464: Cpc,
+  cpc664: Cpc,
+  cpc6128: Cpc,
+  spectrum48: Spectrum,
+  spectrumplus2: Spectrum
+}
 
 // A computer run with nothing drawn, standing at its prompt, before the kind
-// of display given where what is heard of it follows that. Its clock starts
-// where the machine's own did, as it was made, so the whole of its boot is run
-// however long its firmware took to fetch.
-export default async function machineAtPrompt(computer, language, displayKind) {
+// of display given where what is heard of it follows that, and beside the
+// drive given where one stands beside it. Its clock starts where the machine's
+// own did, as it was made, so the whole of its boot is run however long its
+// firmware took to fetch.
+export default async function machineAtPrompt(computer, language, displayKind, drive) {
   const made = new AbortController(),
     machine = await MACHINES[computer].create(made.signal, {
       anisotropy: 1,
       computer,
       language,
-      displayKind
+      displayKind,
+      drive
     })
 
   let clock = performance.now()

@@ -128,6 +128,18 @@ function linesOf(page, computer, language, image, text) {
   )
 }
 
+test("a 464 starts up the firmware its keys were lettered for", async function ({ page }) {
+  await blank(page)
+
+  const [english] = await linesOf(page, "cpc464", "en", "cpc464", CPC_TEXT),
+    [spanish] = await linesOf(page, "cpc464", "es", "cpc464es", CPC_TEXT),
+    [french] = await linesOf(page, "cpc464", "fr", "cpc464fr", CPC_TEXT)
+
+  expect(english).toBe("Amstrad 64K Microcomputer  (v1)")
+  expect(spanish).toBe("Amstrad 64K Microcomputer  (s1)")
+  expect(french).toBe("Amstrad 64K Microcomputer  (f1)")
+})
+
 test("a 664 starts up its own firmware, under the name of the maker it was sold by", async function ({
   page
 }) {

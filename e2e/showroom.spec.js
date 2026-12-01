@@ -755,34 +755,25 @@ test("a desk that does not start leaves its set-up standing, which says why", as
   await expectDrawnOnStage(page)
 })
 
-test("a desk that does not run here cannot be switched on, and says why, and the 664, the 6128 and the Spectrums can, before a television too, and the +2 before the CM8833", async function ({
+test("a 464 switched on before a television through its MP-1 stands at its desk, and before its green monitor with a DDI-1 beside it", async function ({
   page
 }) {
-  const switchOn = page.getByRole("button", { name: "Switch on" })
+  const errors = errorsOf(page),
+    controls = page.locator("colophon-desk-controls")
 
-  await page.goto("/?computer=cpc464")
-  await arrived(page)
-  await expect(switchOn).toBeDisabled()
-  await expect(switchOn).toHaveAccessibleDescription("The CPC 464 does not run here yet.")
+  for (const query of [
+    "?computer=cpc464&television=kv1400",
+    "?computer=cpc464&monitor=gt64&drive=ddi1"
+  ]) {
+    const asked = new RegExp(`\\${query}$`, "u")
 
-  for (const computer of ["cpc664", "cpc6128"]) {
-    await page.goto(`/?computer=${computer}`)
+    await page.goto(`/${query}`)
     await arrived(page)
-    await expect(switchOn).toBeEnabled()
-    await page.getByRole("radio", { name: /KV-1400/u }).check()
-    await expect(switchOn).toBeEnabled()
+    await expect(page).toHaveURL(asked)
+    await expect(controls).toBeFocused()
   }
 
-  await page.goto("/?computer=spectrum48")
-  await arrived(page)
-  await expect(switchOn).toBeEnabled()
-
-  await page.goto("/?computer=spectrumplus2")
-  await arrived(page)
-  await page.getByRole("radio", { name: /KV-1400/u }).check()
-  await expect(switchOn).toBeEnabled()
-  await page.getByRole("radio", { name: /CM8833/u }).check()
-  await expect(switchOn).toBeEnabled()
+  expect(errors).toEqual([])
 })
 
 test("a German 664 switched on before its green monitor stands at its desk", async function ({

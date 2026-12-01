@@ -118,22 +118,30 @@ colophon-desk-controls > button[name="sound"] {
   bottom: var(--inset);
 }
 
-colophon-desk-controls > output {
+colophon-desk-controls > .notices {
   position: absolute;
-  box-sizing: border-box;
   top: calc(var(--inset) + var(--button-size) + var(--spacing));
   left: var(--inset);
+  display: grid;
+  justify-items: start;
   max-width: calc(100% - 2 * var(--inset));
-  overflow-wrap: anywhere;
-  padding: 0.35rem 0.6rem;
-  font-size: 0.8rem;
-  background: var(--ground);
-  border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
-  border-radius: 0.4rem;
 
-  &:empty {
-    padding: 0;
-    border: 0;
+  output {
+    box-sizing: border-box;
+    max-width: 100%;
+    margin-block-end: var(--spacing);
+    overflow-wrap: anywhere;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.8rem;
+    background: var(--ground);
+    border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+    border-radius: 0.4rem;
+
+    &:empty {
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
   }
 }
 

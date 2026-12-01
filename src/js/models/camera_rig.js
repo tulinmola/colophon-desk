@@ -16,7 +16,9 @@ const DESK_VIEW = { heading: -32, elevation: 16, margin: 0.25 },
   SET_VIEW = { heading: 0, elevation: 14, margin: 0.03 },
   DISPLAY_VIEW = { heading: 0, elevation: 6, margin: 0.12 },
   DRIVE_VIEW = { heading: -22, elevation: 34, margin: 0.1, closest: 0.45 },
-  POWER_VIEW = { heading: -25, elevation: 55, margin: 0.35, closest: 0.2 }
+  DATACORDER_VIEW = { heading: -12, elevation: 48, margin: 0.12, closest: 0.3 },
+  POWER_VIEW = { heading: -25, elevation: 55, margin: 0.35, closest: 0.2 },
+  WORKED_VIEWS = { power: POWER_VIEW, drive: DRIVE_VIEW, datacorder: DATACORDER_VIEW }
 
 const WIDEST_HEADING = 75
 
@@ -27,8 +29,6 @@ const FLIGHT_MILLISECONDS = 900
 
 // The share of its turn a released camera keeps each frame.
 const GLIDE = 0.92
-
-const DRIVE_PARTS = ["drive", "drive-lamp", "drive-plate", "eject-button"]
 
 function cornersOf({ min, max }) {
   const corners = []
@@ -100,12 +100,13 @@ export default class CameraRig {
   }
 
   // The whole desk is everything standing on it, the display among the
-  // pieces; the power is the parts the reader presses for it, and the face
-  // framed to watch them.
-  use({ computer, display, pieces, power }) {
+  // pieces; the power, the drive and the datacorder, where the desk has them,
+  // are each the parts the reader works there, and the face framed to watch
+  // them.
+  use({ computer, display, pieces, power, drive, datacorder }) {
     const glass = display.getObjectByName("screen"),
-      drive = computer.getObjectByName("drive"),
-      leadsTo = this.#leadsTo
+      leadsTo = this.#leadsTo,
+      worked = { power, drive, datacorder }
 
     // A box takes its object's ancestors as they last stood, and nothing has
     // been drawn yet to carry the pieces to their places about the computer.
@@ -119,8 +120,7 @@ export default class CameraRig {
       views = new Map([
         ["desk", { subject: whole, ...DESK_VIEW }],
         ["set", { subject: set, ...SET_VIEW }],
-        ["display", { subject: screen, ...DISPLAY_VIEW }],
-        ["power", { subject: power.face, ...POWER_VIEW }]
+        ["display", { subject: screen, ...DISPLAY_VIEW }]
       ])
 
     for (const piece of pieces) {
@@ -129,22 +129,15 @@ export default class CameraRig {
 
     display.traverse(part => leadsTo.set(part, "display"))
 
-    for (const part of power.parts) {
-      part.traverse(piece => leadsTo.set(piece, "power"))
-    }
+    for (const [view, place] of Object.entries(worked)) {
+      if (!place) {
+        continue
+      }
 
-    // The drive runs deep into the machine; only its face, at the front, is
-    // framed.
-    if (drive) {
-      const driveFace = new Box3().setFromObject(drive)
+      views.set(view, { subject: place.face, ...WORKED_VIEWS[view] })
 
-      driveFace.min.z = driveFace.max.z
-      views.set("drive", { subject: driveFace, ...DRIVE_VIEW })
-
-      for (const name of DRIVE_PARTS) {
-        const part = computer.getObjectByName(name)
-
-        part.traverse(piece => leadsTo.set(piece, "drive"))
+      for (const part of place.parts) {
+        part.traverse(piece => leadsTo.set(piece, view))
       }
     }
 

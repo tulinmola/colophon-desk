@@ -13,6 +13,42 @@
 // An image may come in parts, which the machine wants joined in order: the
 // Spanish 6128's operating system and its BASIC are kept in separate files.
 const IMAGES = {
+  // The 464's firmware, "IC103 TMM-23256P-1950" [A], CPC464 Service Manual
+  // p. 17: https://archive.org/details/Amstrad_CPC464_Service_Manual_1985_Amstrad_Consumer_Electronics,
+  // from Caprice32's copy, as the emulator's own tools/fetch-roms.sh pins it.
+  cpc464: {
+    sha256: "00960d9bf75b2b90856c970f1aa078e1e2aa028b2c104f1dded0262f5d37b15e",
+    parts: ["https://raw.githubusercontent.com/ColinPitrat/caprice32/master/rom/cpc464.rom"]
+  },
+  // The Spanish 464's firmware, whole as zenzx keeps it at the commit the
+  // French 6128's is taken from: https://github.com/ha1tch/zenzx. It differs
+  // from the UK image where SOFT 968's "Spanish System" says it does — the
+  // keyboard, the matrices of &A1, &A3 and &AB, the printer's translations,
+  // "S1" for "V1" at start-up, and the modification byte, 1 [A], Appendix XII:
+  // https://archive.org/details/SOFT968TheAmstrad6128FirmwareManual — and
+  // nowhere else but the bytes that keep each half's sum [E], read on the
+  // image.
+  cpc464es: {
+    sha256: "03163aae3e10ff01337757e9b8c0d6f31043db90512f8e26f3ac99850f90c8ed",
+    parts: [
+      "https://raw.githubusercontent.com/ha1tch/zenzx/778e8b3b3999de401d65fbd112814a98ea3b4e02/rom/cpc464-spanish.rom"
+    ]
+  },
+  // The French 464's firmware, the AZERTY machine's, whole as zenzx keeps it
+  // there too. It differs from the UK image where SOFT 968's "French System"
+  // says it does — the keyboard, the matrices of &40, &5C, &5E, &7B to &7D and
+  // &A2, "f1" for "V1" at start-up, and the modification byte, 3 [A], ibid. —
+  // and nowhere else but the bytes that keep each half's sum [E], read on the
+  // image. No host gives it an Amstrad part number. Amstrad France's 1984
+  // manual starts its 464 up as the UK's, "(v1)" [A], Guide de l'utilisateur
+  // ch. 1: https://archive.org/details/Amstrad_CPC464_Guide_de_lutilisateur_1984_AMSOFT_FR,
+  // and the disagreement stands.
+  cpc464fr: {
+    sha256: "786726f30be4d8044ee591bbac35b67735dbde20c1755a75ff278fa2e5522df4",
+    parts: [
+      "https://raw.githubusercontent.com/ha1tch/zenzx/778e8b3b3999de401d65fbd112814a98ea3b4e02/rom/cpc464-french.rom"
+    ]
+  },
   // The 664's firmware, Amstrad part 40022, "IC103 TMM-23256P-1952 40022" [A],
   // CPC664 Service Manual p. 21:
   // https://archive.org/details/amstrad-cpc-664-service-manual, from

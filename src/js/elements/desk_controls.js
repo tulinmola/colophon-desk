@@ -1,7 +1,7 @@
 import Element from "./element"
 import { Vector2 } from "three/webgpu"
-import { discsIn } from "../emulator"
 import html from "../html"
+import { mediaIn } from "../emulator"
 
 // A pointer that travels further than this, in CSS pixels, between going down
 // and coming up has turned the camera rather than clicked.
@@ -29,6 +29,12 @@ const DESK_ICON = html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
     <rect x="2" y="6" width="20" height="12" rx="2" />
     <path d="M6 10h12M6 14h.01M15 14h3" />
   </svg>`,
+  DATACORDER_ICON = html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="2" y="5" width="20" height="14" rx="2" />
+    <circle cx="8" cy="11" r="2" />
+    <circle cx="16" cy="11" r="2" />
+    <path d="M10 11h4M6 19l2-4h8l2 4" />
+  </svg>`,
   SOUND_ICON = html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
     <path d="M3 9h4l5-4v14l-5-4H3z" />
     <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
@@ -52,17 +58,14 @@ const CONTROLS = html`<div class="surface"></div>
         ${DRIVE_ICON}
       </button>
     </li>
+    <li>
+      <button type="button" data-view="datacorder" title="The datacorder" aria-pressed="false">
+        ${DATACORDER_ICON}
+      </button>
+    </li>
   </menu>
   <button type="button" name="sound" title="Sound" aria-pressed="true">${SOUND_ICON}</button>
-  <input type="file" accept=".dsk,.zip" hidden />
-  <output name="drive"></output>
-  <dialog name="discs">
-    <form method="dialog">
-      <p>Which disc?</p>
-      <menu aria-label="The discs in the archive"></menu>
-      <button value="">Cancel</button>
-    </form>
-  </dialog>
+  <div class="notices"></div>
   <dialog name="power">
     <form method="dialog">
       <p>Turn the computer off? Everything in its memory goes with it.</p>
@@ -73,26 +76,51 @@ const CONTROLS = html`<div class="surface"></div>
 
 const NOTHING_PICKED = { name: null, view: null }
 
+// Where the machine takes what it reads, by the view that looks at it: drive A
+// its discs and a 464's datacorder its tapes, each image alone or in an
+// archive.
+const SLOTS = {
+    drive: { noun: "disc", plural: "discs", suffixes: [".dsk"], place: "in drive A" },
+    datacorder: {
+      noun: "tape",
+      plural: "tapes",
+      suffixes: [".cdt", ".tzx"],
+      place: "in the datacorder"
+    }
+  },
+  ARCHIVE = ".zip"
+
+function slotMarkup({ noun, plural, suffixes }) {
+  const accepted = [...suffixes, ARCHIVE],
+    accept = accepted.join(",")
+
+  return html`<input type="file" name="${plural}" accept="${accept}" hidden />
+    <dialog name="${plural}">
+      <form method="dialog">
+        <p>Which ${noun}?</p>
+        <menu aria-label="The ${plural} in the archive"></menu>
+        <button value="">Cancel</button>
+      </form>
+    </dialog>`
+}
+
 // The reader's hands on a running desk: the machine's keys while it holds the
 // focus, the camera turned and parts pressed on its surface, the views, the
-// sound, the disc drive and the power. It is laid once the desk it is given
-// stands.
+// sound, the disc drive, the datacorder and the power. It is laid once the
+// desk it is given stands.
 class DeskControlsElement extends Element {
-  #chooser
   #desk = null
-  #discs = []
-  #discsDialog
-  #driveNotice
   #heldByCode = new Map()
   #hovering = false
   #menu
+  #notices
   #pointer = new Vector2()
   #powerDialog
   #pressedAt = new Vector2()
   #shown = { view: null, lead: null, answers: false }
+  #slots = new Map()
   #soundButton
   #surface
-  #viewBeforeChoosing
   #viewBeforeSwitching
 
   init() {
@@ -100,10 +128,8 @@ class DeskControlsElement extends Element {
 
     this.tabIndex = 0
     this.innerHTML = CONTROLS
-    this.#chooser = this.querySelector("input[type='file']")
-    this.#discsDialog = this.querySelector("dialog[name='discs']")
-    this.#driveNotice = this.querySelector("output[name='drive']")
     this.#menu = this.querySelector("menu")
+    this.#notices = this.querySelector(".notices")
     this.#powerDialog = this.querySelector("dialog[name='power']")
     this.#soundButton = this.querySelector("button[name='sound']")
     this.#surface = this.querySelector(".surface")
@@ -117,9 +143,6 @@ class DeskControlsElement extends Element {
     this.#surface.addEventListener("click", this.onSurfaceClicked.bind(this), { signal })
     this.#menu.addEventListener("click", this.onViewChosen.bind(this), { signal })
     this.#soundButton.addEventListener("click", this.onSoundSwitched.bind(this), { signal })
-    this.#chooser.addEventListener("change", this.onDiscChosen.bind(this), { signal })
-    this.#chooser.addEventListener("cancel", this.onChoiceCancelled.bind(this), { signal })
-    this.#discsDialog.addEventListener("close", this.onDiscPicked.bind(this), { signal })
     this.#powerDialog.addEventListener("close", this.onPowerAnswered.bind(this), { signal })
   }
 
@@ -145,9 +168,48 @@ class DeskControlsElement extends Element {
     }
 
     this.#desk = desk
+    this.#fitSlots(desk)
     desk.turnFrom(this.#surface, () => this.#showViews())
     this.#soundButton.setAttribute("aria-pressed", String(desk.heard))
     this.#showViews()
+  }
+
+  // Each medium the desk has brings the chooser of what it reads, its notice
+  // and the dialog that picks one out of an archive.
+  #fitSlots(desk) {
+    const { signal } = this,
+      media = { drive: desk.disc, datacorder: desk.datacorder }
+
+    for (const [view, medium] of Object.entries(media)) {
+      if (!medium) {
+        continue
+      }
+
+      const kind = SLOTS[view],
+        notice = document.createElement("output"),
+        markup = slotMarkup(kind)
+
+      notice.name = view
+      this.#notices.append(notice)
+      this.insertAdjacentHTML("beforeend", markup)
+
+      const slot = {
+        ...kind,
+        view,
+        medium,
+        notice,
+        chooser: this.querySelector(`input[name='${kind.plural}']`),
+        dialog: this.querySelector(`dialog[name='${kind.plural}']`),
+        entries: [],
+        viewBefore: null,
+        taking: false
+      }
+
+      slot.chooser.addEventListener("change", this.onFileChosen.bind(this, slot), { signal })
+      slot.chooser.addEventListener("cancel", this.onChoiceCancelled.bind(this, slot), { signal })
+      slot.dialog.addEventListener("close", this.onEntryPicked.bind(this, slot), { signal })
+      this.#slots.set(view, slot)
+    }
   }
 
   onPointerDown(event) {
@@ -186,8 +248,15 @@ class DeskControlsElement extends Element {
       case "eject":
         this.#ejectDisc()
         break
+      case "press":
+        this.#pressDatacorderKey(picked.name)
+        break
+      case "reset":
+        desk.look("datacorder")
+        desk.datacorder.resetCounter()
+        break
       case "choose":
-        this.#chooseDisc()
+        this.#choose(picked.view)
         break
       case "power":
         this.#switchPower()
@@ -228,14 +297,14 @@ class DeskControlsElement extends Element {
 
   // The chooser is emptied before the read, or the same file chosen again
   // would count as no choice at all.
-  async onDiscChosen() {
-    const chooser = this.#chooser,
+  async onFileChosen(slot) {
+    const { chooser } = slot,
       [file] = chooser.files,
       { signal } = this
 
     chooser.value = ""
 
-    const contents = await file.arrayBuffer(),
+    const contents = await this.#taking(slot, () => file.arrayBuffer()),
       laidAway = signal.aborted
 
     if (laidAway) {
@@ -244,102 +313,123 @@ class DeskControlsElement extends Element {
 
     const bytes = new Uint8Array(contents)
 
-    this.#open(file.name, bytes)
+    this.#open(slot, file.name, bytes)
   }
 
-  // A file holding one disc goes straight in; one holding several is asked
-  // about, because which disc a set of them starts from is the reader's to say.
-  async #open(filename, bytes) {
-    const discs = this.#discsFrom(filename, bytes)
+  // A file holding one disc or tape goes straight in; one holding several is
+  // asked about, because which of a set of them it starts from is the
+  // reader's to say.
+  async #open(slot, filename, bytes) {
+    const entries = this.#entriesIn(slot, filename, bytes)
 
-    if (!discs) {
+    if (!entries) {
       return
     }
 
-    const alone = discs.length == 1,
-      empty = discs.length == 0
+    const alone = entries.length == 1,
+      empty = entries.length == 0
 
     if (empty) {
-      this.#tell(`${filename} was refused: it holds no disc`)
+      this.#tell(slot, `${filename} was refused: it holds no ${slot.noun}`)
       return
     }
 
     if (alone) {
-      const [only] = discs
+      const [only] = entries
 
-      await this.#take(only)
+      await this.#take(slot, only)
       return
     }
 
-    this.#discs = discs
-    this.#listDiscs(discs)
-    this.#discsDialog.returnValue = ""
-    this.#discsDialog.showModal()
+    slot.entries = entries
+    this.#listEntries(slot)
+    slot.dialog.returnValue = ""
+    slot.dialog.showModal()
   }
 
-  #discsFrom(filename, bytes) {
+  #entriesIn(slot, filename, bytes) {
     try {
-      return discsIn(filename, bytes)
+      return mediaIn(filename, bytes, slot)
     } catch (problem) {
-      this.#tell(`${filename} was refused: ${problem.message}`)
+      this.#tell(slot, `${filename} was refused: ${problem.message}`)
       return null
     }
   }
 
   // A name out of an archive is whatever bytes it was written with, so it is
   // set as text and never as markup.
-  #listDiscs(discs) {
-    const menu = this.#discsDialog.querySelector("menu")
+  #listEntries({ dialog, entries }) {
+    const menu = dialog.querySelector("menu")
 
     menu.replaceChildren()
 
-    for (const [place, disc] of discs.entries()) {
+    for (const [place, entry] of entries.entries()) {
       const item = document.createElement("li"),
         button = document.createElement("button")
 
       button.value = String(place)
-      button.textContent = disc.name
+      button.textContent = entry.name
       item.append(button)
       menu.append(item)
     }
   }
 
-  onDiscPicked() {
-    const picked = this.#discsDialog.returnValue,
-      discs = this.#discs
+  onEntryPicked(slot) {
+    const picked = slot.dialog.returnValue,
+      { entries } = slot
 
-    this.#discs = []
+    slot.entries = []
     this.focus()
 
     const cancelled = picked == ""
 
     if (cancelled) {
-      this.#lookBack(this.#viewBeforeChoosing)
+      this.#lookBack(slot.viewBefore)
       return
     }
 
     const place = Number(picked),
-      disc = discs[place]
+      entry = entries[place]
 
-    this.#take(disc)
+    this.#take(slot, entry)
   }
 
-  // The image is unpacked only once its disc is chosen, so an archive of
-  // several costs the reader one of them and not all; and the machine is given
-  // it only once the drive has it, never if the reader pressed EJECT first.
-  async #take(disc) {
-    const { signal } = this,
-      { machine } = this.#desk,
-      roomy = disc.length <= machine.discCapacity
+  // The image is unpacked only once it is chosen, so an archive of several
+  // costs the reader one of them and not all; and the machine is given it
+  // only once the drive or the datacorder has it, never if the reader pressed
+  // EJECT first.
+  #take(slot, entry) {
+    return this.#taking(slot, () => this.#bring(slot, entry))
+  }
 
-    // The archive says how large a disc stands before it is unpacked, so one
+  // A slot is taking a file from the moment it is read until its disc or tape
+  // is in, or refused.
+  async #taking(slot, work) {
+    slot.taking = true
+
+    try {
+      return await work()
+    } finally {
+      slot.taking = false
+    }
+  }
+
+  async #bring(slot, entry) {
+    const { signal } = this,
+      { medium, noun } = slot,
+      roomy = entry.length <= medium.capacity
+
+    // The archive says how large an image stands before it is unpacked, so one
     // the machine has no room for is never unpacked at all.
     if (!roomy) {
-      this.#tell(`${disc.name} was refused: the image is larger than the room a disc is given here`)
+      this.#tell(
+        slot,
+        `${entry.name} was refused: the image is larger than the room a ${noun} is given here`
+      )
       return
     }
 
-    const bytes = await this.#read(disc)
+    const bytes = await this.#read(slot, entry)
 
     if (!bytes) {
       return
@@ -351,44 +441,44 @@ class DeskControlsElement extends Element {
       return
     }
 
-    const seated = await this.#desk.disc.insert(disc.name),
+    const seated = await medium.insert(entry.name),
       gone = signal.aborted || !seated
 
     if (gone) {
       return
     }
 
-    this.#insert(disc.name, bytes)
+    this.#put(slot, entry.name, bytes)
   }
 
-  async #read(disc) {
+  async #read(slot, entry) {
     try {
-      return await disc.read()
+      return await entry.read()
     } catch (problem) {
-      this.#tell(`${disc.name} was refused: ${problem.message}`)
+      this.#tell(slot, `${entry.name} was refused: ${problem.message}`)
       return null
     }
   }
 
-  #insert(name, bytes) {
-    const { machine, disc } = this.#desk,
-      inserted = machine.insertDisc(bytes)
+  #put(slot, name, bytes) {
+    const { medium } = slot,
+      inserted = medium.put(bytes)
 
     if (inserted) {
-      this.#tell(`${name} is in drive A`)
-      this.#lookBack(this.#viewBeforeChoosing)
+      this.#tell(slot, `${name} is ${slot.place}`)
+      this.#lookBack(slot.viewBefore)
       return
     }
 
-    const problem = machine.discProblem()
+    const problem = medium.problem()
 
-    this.#tell(`${name} was refused: ${problem}`)
-    disc.erase()
-    disc.eject()
+    this.#tell(slot, `${name} was refused: ${problem}`)
+    medium.erase()
+    medium.eject()
   }
 
-  onChoiceCancelled() {
-    this.#lookBack(this.#viewBeforeChoosing)
+  onChoiceCancelled(slot) {
+    this.#lookBack(slot.viewBefore)
   }
 
   // Where the reader stood before a part carried the eye away. One turned
@@ -402,9 +492,16 @@ class DeskControlsElement extends Element {
     }
   }
 
+  // A datacorder takes no other cassette while one is carried, or while the
+  // file it is to carry is still being read: unlike a disc, a cassette on its
+  // way is not turned back.
   #intentOf({ name, view }) {
-    const ejects = name == "eject-button",
-      takesDisc = view == "drive",
+    const { datacorder } = this.#desk,
+      slot = this.#slots.get(view),
+      ejects = name == "eject-button",
+      worked = datacorder?.answers(name) ?? null,
+      busy = view == "datacorder" && (datacorder.carrying || slot.taking),
+      takes = slot != null && !busy,
       switches = view == "power",
       leads = view != null && view != this.#desk.view
 
@@ -412,7 +509,11 @@ class DeskControlsElement extends Element {
       return "eject"
     }
 
-    if (takesDisc) {
+    if (worked) {
+      return worked
+    }
+
+    if (takes) {
       return "choose"
     }
 
@@ -424,13 +525,16 @@ class DeskControlsElement extends Element {
   }
 
   // A browser opens the chooser only within the click that asked for it, so
-  // nothing may be awaited before it opens.
-  #chooseDisc() {
-    const desk = this.#desk
+  // nothing may be awaited before it opens. Each slot keeps the view the reader
+  // chose from, as a disc may still be travelling in when the datacorder's lid
+  // is clicked.
+  #choose(view) {
+    const desk = this.#desk,
+      slot = this.#slots.get(view)
 
-    this.#viewBeforeChoosing = desk.view
-    desk.look("drive")
-    this.#chooser.click()
+    slot.viewBefore = desk.view
+    desk.look(view)
+    slot.chooser.click()
   }
 
   // A machine switched on is made afresh and asks nothing; one switched off is
@@ -459,8 +563,9 @@ class DeskControlsElement extends Element {
 
     this.focus()
 
-    // The notice stands: a disc in the drive is in it whether the machine is
-    // running or not, and it is there again when the power comes back.
+    // The notices stand: a disc in the drive or a tape in the datacorder is in
+    // it whether the machine is running or not, and is there again when the
+    // power comes back.
     if (off) {
       this.#desk.switchOff()
       return
@@ -472,18 +577,31 @@ class DeskControlsElement extends Element {
   // A disc still on its way in is turned around, and the machine is never
   // given it: the reader pressed EJECT before the drive had it.
   #ejectDisc() {
-    const desk = this.#desk
+    const desk = this.#desk,
+      slot = this.#slots.get("drive")
 
     desk.look("drive")
-    desk.machine.ejectDisc()
     desk.disc.eject()
-    this.#tell("")
+    this.#tell(slot, "")
   }
 
-  // The notice stays in the page, empty or not, so that a screen reader is
+  #pressDatacorderKey(name) {
+    const desk = this.#desk,
+      slot = this.#slots.get("datacorder")
+
+    desk.look("datacorder")
+
+    const ejected = desk.datacorder.press(name)
+
+    if (ejected) {
+      this.#tell(slot, "")
+    }
+  }
+
+  // A notice stays in the page, empty or not, so that a screen reader is
   // already listening when it speaks.
-  #tell(news) {
-    this.#driveNotice.value = news
+  #tell({ notice }, news) {
+    notice.value = news
   }
 
   #aim({ offsetX, offsetY, target }) {

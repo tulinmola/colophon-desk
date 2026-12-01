@@ -3,6 +3,8 @@ import { Cpc, Spectrum } from "../emulator"
 import { Amplifier } from "../sound"
 import COMPUTERS from "../computers"
 import CameraRig from "./camera_rig"
+import Cassette from "./cassette"
+import Datacorder from "./datacorder"
 import Disc from "./disc"
 import GlassTop from "./glass_top"
 import Lm1889 from "./lm1889"
@@ -15,38 +17,56 @@ import { arrange } from "./arrangement"
 import boundsOf from "./bounds_of"
 import { loadHandwriting } from "./handwriting"
 
-// One chosen gap of 30 mm stands between the computer's cabinet and the disc's rear: an arrangement choice, not a measurement; the display stands behind as every desk is arranged.
+// One chosen gap of 30 mm stands between the computer's cabinet and the rear of the disc and of the cassette lying before it: an arrangement choice, not a measurement; the display stands behind as every desk is arranged.
 const GAP = 0.03,
   CABINET_PARTS = ["cabinet-top", "cabinet-bottom"]
+
+// The parts of a drive built into the computer, which lead the eye to it; a
+// drive standing on its own leads it from all of itself.
+const BUILT_IN_DRIVE_PARTS = ["drive", "drive-lamp", "drive-plate", "eject-button"]
 
 // No source here gives the colour of a lamp alight, and the lenses were sampled with the computer standing off, so a lamp glowing in its lens's own hue, and how brightly, are both guesses.
 const LAMP_GLOW = 1
 
+// A lamp's lens glows in its own hue, as brightly as given.
+function lit(lens, glow) {
+  lens.emissive.copy(lens.color)
+  lens.emissiveIntensity = glow
+
+  return lens
+}
+
+// How far forward the computer's cabinet reaches.
+function frontOf(model) {
+  const cabinet = new Box3()
+
+  for (const name of CABINET_PARTS) {
+    const part = model.getObjectByName(name),
+      reach = boundsOf(part)
+
+    cabinet.union(reach)
+  }
+
+  return cabinet.max.z
+}
+
 // The computers the desk runs, each by the machine that runs it, what puts its
 // picture on a television's aerial, the disc that lies before its drive where
-// it has one, and the displays whose glass it draws the picture on.
+// it reads discs, and the cassette before its datacorder where it has one.
 const RUNNING = {
-  cpc664: {
-    machine: Cpc,
-    aerial: Modulator,
-    disc: "cf2",
-    displays: ["ctm644", "gt65", "kv1400"]
-  },
-  cpc6128: {
-    machine: Cpc,
-    aerial: Modulator,
-    disc: "cf2",
-    displays: ["ctm644", "gt65", "kv1400"]
-  },
-  spectrum48: { machine: Spectrum, aerial: Lm1889, displays: ["kv1400"] },
-  spectrumplus2: { machine: Spectrum, aerial: Tea2000, displays: ["kv1400", "cm8833"] }
+  cpc464: { machine: Cpc, aerial: Modulator, disc: "cf2", cassette: "ct15" },
+  cpc664: { machine: Cpc, aerial: Modulator, disc: "cf2" },
+  cpc6128: { machine: Cpc, aerial: Modulator, disc: "cf2" },
+  spectrum48: { machine: Spectrum, aerial: Lm1889 },
+  spectrumplus2: { machine: Spectrum, aerial: Tea2000 }
 }
 
 // The desk switched on: the computer running, its picture on the glass, its
-// sound heard, and a disc lying before its drive where it has one, all seen by
-// a camera the reader turns.
+// sound heard, and a disc lying before its drive and a cassette before its
+// datacorder where it has them, all seen by a camera the reader turns.
 export default class Desk {
   scene = new Scene()
+  datacorder = null
   disc = null
   machine = null
   settings
@@ -67,23 +87,19 @@ export default class Desk {
   // on the aerial and the set's receiver, or nothing before a monitor.
   #signalPath = []
 
-  static runs(computer, display) {
-    const displays = RUNNING[computer]?.displays ?? []
-
-    return displays.includes(display)
-  }
-
-  // The pieces come by their kind, as monitor, television, recorder or
+  // The pieces come by their kind, as monitor, television, drive, recorder or
   // joystick, each named as its model is; a computer with no aerial output of its own stands
   // before a television with its modulator, and one with a power supply of its
   // own stands with it whatever else is chosen. The signal, where given, stops
-  // the machine's firmware being fetched for a desk no longer wanted.
+  // the machine's firmware being fetched for a desk no longer wanted. It runs
+  // a computer before a display it is offered with.
   async load({ computer, language, pieces }, { anisotropy, studio, signal }) {
-    const { monitor, television } = pieces,
+    const { monitor, television, drive } = pieces,
       both = monitor != null && television != null,
       displayKind = monitor == null ? "television" : "monitor",
       display = pieces[displayKind],
-      runs = Desk.runs(computer, display),
+      known = COMPUTERS.find(each => each.name == computer),
+      runs = Object.hasOwn(RUNNING, computer) && known.displays.includes(display),
       named = display == null ? "no display" : `the ${display}`
 
     if (both) {
@@ -101,9 +117,10 @@ export default class Desk {
         anisotropy,
         computer,
         language,
-        displayKind
+        displayKind,
+        drive
       }),
-      { modulator, alongside = [] } = COMPUTERS.find(each => each.name == computer),
+      { modulator, alongside = [] } = known,
       fed = television == null || modulator == null ? {} : { modulator },
       supplies = Object.fromEntries(alongside.map(each => [PIECES[each].kind, each])),
       standing = { ...pieces, ...fed, ...supplies },
@@ -111,22 +128,32 @@ export default class Desk {
       loadingPieces = Object.values(standing).map(name =>
         Model.load(name, { anisotropy, language })
       ),
-      loadingDisc =
-        running.disc == null ? null : this.#loadDisc(running.disc, { anisotropy, language }),
+      readsDiscs = running.disc != null && machine.discInterface,
+      written = { anisotropy, language },
+      loadingDisc = readsDiscs ? this.#loadWritten(running.disc, written) : null,
+      loadingCassette =
+        running.cassette == null ? null : this.#loadWritten(running.cassette, written),
       loading = [
         Model.load(computer, { anisotropy, keys: machine.keys, language }),
         Promise.all(loadingPieces),
-        loadingDisc
+        loadingDisc,
+        loadingCassette
       ],
-      [model, models, disc] = await Promise.all(loading),
+      [model, models, disc, cassette] = await Promise.all(loading),
       byKind = {}
 
     for (const [index, kind] of kinds.entries()) {
       byKind[kind] = models[index]
     }
 
-    const shown = this.#signalled(machine, running.aerial, displayKind, anisotropy),
-      screen = byKind[displayKind].showPicture(shown)
+    const shown = this.#signalled(machine, {
+        computer,
+        Aerial: running.aerial,
+        displayKind,
+        anisotropy
+      }),
+      screen = byKind[displayKind].showPicture(shown),
+      holder = byKind.drive ?? model
 
     arrange(model, byKind)
     this.#computer = model
@@ -135,11 +162,15 @@ export default class Desk {
     this.displayKind = displayKind
     this.#name = computer
     this.#pieces = models
-    this.#wireLamps(model)
+    this.#wireLamps(model, byKind.drive)
     this.scene.add(model, ...models)
 
     if (disc) {
-      this.#layDisc(model, disc)
+      this.#layDisc(model, holder, disc)
+    }
+
+    if (cassette) {
+      this.#layCassette(model, cassette)
     }
 
     this.#layGlass()
@@ -148,7 +179,9 @@ export default class Desk {
       computer: model,
       display: byKind[displayKind],
       pieces: models,
-      power: this.#powerOf(model, byKind.supply)
+      power: this.#powerOf(model, byKind.supply),
+      drive: disc ? this.#driveOf(model, byKind.drive) : null,
+      datacorder: cassette ? this.#datacorderOf(model) : null
     })
     this.#amplifier = new Amplifier(machine)
   }
@@ -210,6 +243,7 @@ export default class Desk {
     this.#amplifier.advance()
     this.#rig.advance(now)
     this.disc?.advance(now)
+    this.datacorder?.advance(now)
 
     if (this.#driveLens) {
       const inUse = machine.driveInUse()
@@ -244,6 +278,7 @@ export default class Desk {
     this.machine.dispose()
     this.#computer.dispose()
     this.disc?.dispose()
+    this.datacorder?.dispose()
     this.#glass.dispose()
 
     for (const piece of this.#pieces) {
@@ -256,15 +291,15 @@ export default class Desk {
   }
 
   // A monitor is shown the machine's own picture; a television what its
-  // receiver makes of the aerial it is given.
-  #signalled(machine, Aerial, displayKind, anisotropy) {
+  // receiver makes of the aerial it is given, of the computer named.
+  #signalled(machine, { computer, Aerial, displayKind, anisotropy }) {
     const monitored = displayKind == "monitor"
 
     if (monitored) {
       return machine.picture
     }
 
-    const aerial = new Aerial(machine.picture),
+    const aerial = new Aerial(machine.picture, computer),
       received = new Receiver(aerial, { anisotropy })
 
     this.#signalPath = [aerial, received]
@@ -273,25 +308,32 @@ export default class Desk {
   }
 
   // The lamps the computer has: a CPC's power and drive lamps, a +2's power
-  // lamp, and none on a 48K. A CPC's two are cut from one material in the
-  // model, so the drive's takes a copy of its own before either is lit.
-  #wireLamps(model) {
+  // lamp, and none on a 48K; and a DDI-1's two, where one stands beside it. A
+  // CPC's two are cut from one material in the model, so the drive's takes a
+  // copy of its own before either is lit.
+  #wireLamps(model, drive) {
     const power = model.getObjectByName("power-lamp"),
-      drive = model.getObjectByName("drive-lamp")
+      inUse = model.getObjectByName("drive-lamp")
 
     if (power) {
-      power.material.emissive.copy(power.material.color)
-      power.material.emissiveIntensity = LAMP_GLOW
-      this.#powerLens = power.material
+      this.#powerLens = lit(power.material, LAMP_GLOW)
     }
 
-    if (drive) {
-      const lens = drive.material.clone()
+    if (inUse) {
+      const lens = inUse.material.clone()
 
-      drive.material = lens
-      lens.emissive.copy(lens.color)
-      lens.emissiveIntensity = 0
-      this.#driveLens = lens
+      inUse.material = lens
+      this.#driveLens = lit(lens, 0)
+    }
+
+    // The drive is switched on before the computer, as its manual asks, so its
+    // power lamp is alight from the start: tools/models/ddi1.js says so.
+    if (drive) {
+      const working = drive.getObjectByName("drive-lamp"),
+        powered = drive.getObjectByName("power-lamp")
+
+      this.#driveLens = lit(working.material, 0)
+      lit(powered.material, LAMP_GLOW)
     }
   }
 
@@ -321,34 +363,74 @@ export default class Desk {
     return { parts: [badge, lamp], face }
   }
 
-  // A disc's label is written in a hand whose font comes with it.
-  async #loadDisc(name, { anisotropy, language }) {
+  // A disc's label and a cassette's are written in a hand whose font comes
+  // with them.
+  async #loadWritten(name, { anisotropy, language }) {
     const loading = [Model.load(name, { anisotropy, language }), loadHandwriting()],
-      [disc] = await Promise.all(loading)
+      [written] = await Promise.all(loading)
 
-    return disc
+    return written
   }
 
-  #layDisc(model, disc) {
-    const slot = model.getObjectByName("drive-slot"),
+  // Before the drive's slot, which a DDI-1 stands level with the computer.
+  #layDisc(model, holder, disc) {
+    const slot = holder.getObjectByName("drive-slot"),
       slotMiddle = new Vector3(),
       discBounds = boundsOf(disc),
-      cabinet = new Box3()
+      rear = frontOf(model) + GAP
 
     slot.getWorldPosition(slotMiddle)
+    disc.position.set(slotMiddle.x, 0, rear - discBounds.min.z)
+    this.disc = new Disc(disc, slotMiddle, this.machine)
+    this.scene.add(disc)
+  }
 
-    for (const name of CABINET_PARTS) {
-      const part = model.getObjectByName(name),
-        reach = boundsOf(part)
+  // Before the datacorder's lid, flat on the desk.
+  #layCassette(model, cassetteModel) {
+    const lid = model.getObjectByName("cassette-lid"),
+      lidMiddle = new Vector3(),
+      lidBounds = boundsOf(lid),
+      cassetteBounds = boundsOf(cassetteModel),
+      rear = frontOf(model) + GAP
 
-      cabinet.union(reach)
+    lidBounds.getCenter(lidMiddle)
+    cassetteModel.position.set(lidMiddle.x, -cassetteBounds.min.y, rear - cassetteBounds.min.z)
+    this.scene.add(cassetteModel)
+
+    const cassette = new Cassette(cassetteModel)
+
+    this.datacorder = new Datacorder(model, cassette, this.machine)
+  }
+
+  // A drive runs deep into whatever holds it; only its face, at the front, is
+  // framed. One built into the computer leads the eye from its own parts, and
+  // a drive standing beside it from all of itself.
+  #driveOf(model, beside) {
+    const holder = beside ?? model,
+      drive = holder.getObjectByName("drive"),
+      face = boundsOf(drive),
+      parts = beside
+        ? [beside.getObjectByName("disc-drive")]
+        : BUILT_IN_DRIVE_PARTS.map(name => model.getObjectByName(name))
+
+    face.min.z = face.max.z
+
+    return { face, parts }
+  }
+
+  // The datacorder frames the parts a reader works and the counter they read.
+  #datacorderOf(model) {
+    const parts = Datacorder.PARTS.map(name => model.getObjectByName(name)),
+      counter = model.getObjectByName("counter"),
+      face = new Box3()
+
+    for (const part of [...parts, counter]) {
+      const reach = boundsOf(part)
+
+      face.union(reach)
     }
 
-    const rear = cabinet.max.z + GAP
-
-    disc.position.set(slotMiddle.x, 0, rear - discBounds.min.z)
-    this.disc = new Disc(disc, slotMiddle)
-    this.scene.add(disc)
+    return { face, parts }
   }
 
   // The glass lies under the whole of what stands on the desk.

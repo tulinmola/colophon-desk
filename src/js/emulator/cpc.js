@@ -15,8 +15,20 @@ const AMSTRAD = 0b111,
   SCHNEIDER = 0b101
 
 // Each computer in each language its keys were lettered in, with its firmware
-// and the maker its board names, and how the host boots it.
+// and the maker its board names, whether its disc interface is its own, and
+// how the host boots it, given whether it has one.
 const COMPUTERS = {
+    // Every 464 here is Amstrad's, its firmware the one its keys were lettered
+    // for: the UK's, Spain's and France's, firmware.js says how each is known.
+    cpc464: {
+      versions: {
+        en: { image: "cpc464", maker: AMSTRAD },
+        es: { image: "cpc464es", maker: AMSTRAD },
+        fr: { image: "cpc464fr", maker: AMSTRAD }
+      },
+      interfaceBuiltIn: false,
+      boot: (module, maker, interfaced) => module._desk_boot_cpc464(maker, interfaced)
+    },
     // Every 664 started up the UK's firmware: Amstrad France's manual shows its
     // 664 starting up "Amstrad 64K Microcomputer (v2)" [A], CPC664 Manuel de
     // l'utilisateur, ch. 1 pp. 4–5: https://amstrad.eu/wp-content/uploads/ftp_cpcscene/Librairie/Documentations/CPC-Manuels/Machines/CPC664%5BFRA%5D_1985%5BOCR%5D.pdf;
@@ -28,6 +40,7 @@ const COMPUTERS = {
         fr: { image: "cpc664", maker: AMSTRAD },
         de: { image: "cpc664", maker: SCHNEIDER }
       },
+      interfaceBuiltIn: true,
       boot: (module, maker) => module._desk_boot_cpc664(maker)
     },
     // The German 6128s were Schneider's, with the UK firmware and keyboard:
@@ -43,6 +56,7 @@ const COMPUTERS = {
         fr: { image: "cpc6128fr", maker: AMSTRAD },
         de: { image: "cpc6128", maker: SCHNEIDER }
       },
+      interfaceBuiltIn: true,
       boot: (module, maker) => module._desk_boot_cpc6128(maker)
     }
   },
@@ -52,7 +66,7 @@ const COMPUTERS = {
 // INKR command keeps: gate_array_rgb in the emulator's gate_array.c.
 const COLOUR_CODES = 32
 
-// The 6128 mixes R, G and B into the MONITOR socket's pin 6, LUM, through R131 3.3K, R132 1K and R133 10K taken at the Gate Array's pins, into the follower Q102 [A], CPC6128 Service Manual p17: https://archive.org/details/amstrad-cpc-6128-micro-computer-ctm-644-color-monitor-gt-65-green-monitor-service-manual, and the 664 through the same parts by the same numbers [A], CPC664 Service Manual p19: https://archive.org/details/amstrad-cpc-664-service-manual
+// The 6128 mixes R, G and B into the MONITOR socket's pin 6, LUM, through R131 3.3K, R132 1K and R133 10K taken at the Gate Array's pins, into the follower Q102 [A], CPC6128 Service Manual p17: https://archive.org/details/amstrad-cpc-6128-micro-computer-ctm-644-color-monitor-gt-65-green-monitor-service-manual, and the 664 and the 464 through the same parts by the same numbers [A], CPC664 Service Manual p19: https://archive.org/details/amstrad-cpc-664-service-manual, and CPC464 Service Manual pp. 15–16: https://archive.org/details/Amstrad_CPC464_Service_Manual_1985_Amstrad_Consumer_Electronics
 // gate_array_rgb holds those pins' levels as measured on a 40010 with a monitor plugged in [D], "The Gate Array" (Grim), Appendix I: http://web.archive.org/web/20260710174425id_/https://www.grimware.org/doku.php/documentations/devices/gatearray. They are linear in volts, so LUM is their mean weighted by each resistor's conductance [E]; the sync resistor and the follower's load move it by an offset and a scale alone, which the monitor's own knobs take up.
 const LUM_CONDUCTANCES = [1 / 3.3, 1 / 1, 1 / 10],
   LUM_TOTAL = LUM_CONDUCTANCES[0] + LUM_CONDUCTANCES[1] + LUM_CONDUCTANCES[2]
@@ -89,36 +103,54 @@ export default class Cpc extends Machine {
   // [E].
   fullScale = 10200
 
-  // The room a disc is given here, which an image must stand inside.
+  // Whether it reads discs: through an interface of its own, or a DDI-1's.
+  discInterface
+
+  // The room a disc and a tape are each given here, which an image must
+  // stand inside.
   discCapacity
+  tapeCapacity
 
   #discAt
   #module
+  #tapeAt
 
-  static async create(signal, { anisotropy, computer, language }) {
-    const { versions, boot } = COMPUTERS[computer],
+  // A drive standing beside it, where one does, brings its interface.
+  static async create(signal, { anisotropy, computer, language, drive }) {
+    const { versions, interfaceBuiltIn, boot } = COMPUTERS[computer],
       { image, maker } = versions[language],
+      interfaced = interfaceBuiltIn || drive != null,
       module = await createModule(),
-      fetching = [fetchFirmware(image, signal), fetchFirmware(DISC_IMAGE, signal)],
+      fetching = interfaced
+        ? [fetchFirmware(image, signal), fetchFirmware(DISC_IMAGE, signal)]
+        : [fetchFirmware(image, signal)],
       // An image answering to its pin is the length that pin was taken over,
       // so the room it lands in is settled before it is fetched.
       [rom, amsdos] = await Promise.all(fetching),
       romAt = module._desk_rom(),
-      amsdosAt = module._desk_amsdos(),
-      bootMachine = () => boot(module, maker)
+      bootMachine = () => boot(module, maker, interfaced)
 
     module.HEAPU8.set(rom, romAt)
-    module.HEAPU8.set(amsdos, amsdosAt)
+
+    if (interfaced) {
+      const amsdosAt = module._desk_amsdos()
+
+      module.HEAPU8.set(amsdos, amsdosAt)
+    }
+
     bootMachine()
     module._desk_make_resampler()
 
-    return new Cpc(module, { anisotropy, boot: bootMachine })
+    return new Cpc(module, { anisotropy, boot: bootMachine, discInterface: interfaced })
   }
 
-  constructor(module, { anisotropy, boot }) {
+  constructor(module, { anisotropy, boot, discInterface }) {
     super(module, { boot, codes: COLOUR_CODES, signals: SIGNALS, guesses: {}, anisotropy })
+    this.discInterface = discInterface
     this.#discAt = module._desk_disc()
     this.discCapacity = module._desk_disc_capacity()
+    this.#tapeAt = module._desk_tape()
+    this.tapeCapacity = module._desk_tape_capacity()
     this.#module = module
   }
 
@@ -148,8 +180,57 @@ export default class Cpc extends Machine {
   }
 
   discProblem() {
+    const at = this.#module._desk_disc_problem()
+
+    return this.#sentenceAt(at)
+  }
+
+  // A tape goes in wound to its start, as a disc goes in: an image with no
+  // room for it is never written.
+  insertTape(bytes) {
+    const module = this.#module,
+      fits = bytes.length <= this.tapeCapacity
+
+    if (fits) {
+      module.HEAPU8.set(bytes, this.#tapeAt)
+    }
+
+    const inserted = module._desk_insert_tape(bytes.length)
+
+    return inserted != 0
+  }
+
+  ejectTape() {
+    this.#module._desk_eject_tape()
+  }
+
+  // Whether the head is on the tape: PLAY down and PAUSE up.
+  engageTape(engaged) {
+    this.#module._desk_engage_tape(engaged)
+  }
+
+  tapeProblem() {
+    const at = this.#module._desk_tape_problem()
+
+    return this.#sentenceAt(at)
+  }
+
+  // How far the tape has passed the head, and how long what is recorded on it
+  // plays, in milliseconds.
+  tapePosition() {
+    return this.#module._desk_tape_position()
+  }
+
+  tapeRecorded() {
+    return this.#module._desk_tape_recorded()
+  }
+
+  windTape(milliseconds) {
+    this.#module._desk_wind_tape(milliseconds)
+  }
+
+  #sentenceAt(at) {
     const heap = this.#module.HEAPU8,
-      at = this.#module._desk_disc_problem(),
       reported = at != 0
 
     if (!reported) {

@@ -1,5 +1,5 @@
 import Cpc from "./cpc"
 import Spectrum from "./spectrum"
-import discsIn from "./discs"
+import mediaIn from "./media"
 
-export { Cpc, Spectrum, discsIn }
+export { Cpc, Spectrum, mediaIn }

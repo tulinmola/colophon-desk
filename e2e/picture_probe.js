@@ -81,15 +81,15 @@ function fill(framebuffer, start, end, columns, laid) {
 const TELEVISION = "350LB22"
 
 // A monitor is shown the machine's own picture; a television what its receiver
-// makes of the aerial its encoder gives it.
-function shownOn(tube, picture, { Aerial, anisotropy }) {
+// makes of the aerial its encoder gives it, of the computer named.
+function shownOn(tube, picture, { Aerial, anisotropy, computer }) {
   const televised = tube == TELEVISION
 
   if (!televised) {
     return { shown: picture, stages: [] }
   }
 
-  const aerial = new Aerial(picture),
+  const aerial = new Aerial(picture, computer),
     received = new Receiver(aerial, { anisotropy })
 
   return { shown: received, stages: [aerial, received] }
@@ -118,7 +118,7 @@ export default async function readPicture(
     framebuffer = emulator.HEAPU8.subarray(framebufferAt, framebufferAt + columns * rows),
     half = Math.floor(rows / 2) * columns,
     rgb = code => emulator._desk_rgb(code),
-    { shown, stages } = shownOn(tube, picture, { Aerial, anisotropy }),
+    { shown, stages } = shownOn(tube, picture, { Aerial, anisotropy, computer }),
     glass = new PlaneGeometry(),
     screen = new ScreenMaterial(glass, shown, tube),
     material = new MeshBasicNodeMaterial(),

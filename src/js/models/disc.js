@@ -1,4 +1,4 @@
-import DiscLabel from "./disc_label"
+import Label from "./label"
 import REDUCED_MOTION from "./reduced_motion"
 import { Vector3 } from "three/webgpu"
 import boundsOf from "./bounds_of"
@@ -15,12 +15,19 @@ const LIFT = 360,
 // and the throw at 30 mm, enough of the disc to take hold of.
 const THROWN_OUT = 0.03
 
+// A disc, its label and its journey into a drive, read by the machine it is
+// given to.
 export default class Disc {
   model
+
+  // The room the machine gives a disc, which an image must stand inside.
+  capacity
+
   #arrived = null
   #bound
   #label
   #from = new Vector3()
+  #machine
   #journey = []
   #over = new Vector3()
   #proud = new Vector3()
@@ -28,7 +35,7 @@ export default class Disc {
   #seated = new Vector3()
   #started = null
 
-  constructor(model, slotMiddle) {
+  constructor(model, slotMiddle, machine) {
     const lying = boundsOf(model),
       middle = (lying.min.y + lying.max.y) / 2 - model.position.y,
       labelEnd = lying.max.z - model.position.z,
@@ -37,7 +44,9 @@ export default class Disc {
     const label = model.getObjectByName("label")
 
     this.model = model
-    this.#label = new DiscLabel(label)
+    this.capacity = machine.discCapacity
+    this.#machine = machine
+    this.#label = new Label(label)
     this.#rest.copy(model.position)
     this.#over.copy(this.#rest).setY(height)
     this.#seated.set(slotMiddle.x, height, slotMiddle.z - labelEnd)
@@ -61,17 +70,33 @@ export default class Disc {
     })
   }
 
+  // The image the disc carries, given to the machine once it is seated:
+  // whether the machine takes it.
+  put(bytes) {
+    return this.#machine.insertDisc(bytes)
+  }
+
+  problem() {
+    return this.#machine.discProblem()
+  }
+
   // A file the machine would not read was never a disc, so the label it was
   // shown under is taken off again.
   erase() {
     this.#label.erase()
   }
 
+  // The machine lets go of it at once, and a disc on its way in is turned
+  // around before the machine is ever given it.
   eject() {
     const throwing = this.#bound == this.#seated
 
+    this.#machine.ejectDisc()
+
     if (throwing) {
-      this.#travel(this.#outward())
+      const outward = this.#outward()
+
+      this.#travel(outward)
     }
   }
 

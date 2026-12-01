@@ -141,20 +141,12 @@ function formOf(computer, language, chosen) {
     <p id="${name}-running"></p>`
 }
 
-// What stops the desk running the computer with the display chosen, or nothing.
-function whyNotRunning({ name, title }, display) {
-  const runs = Desk.runs(name, display)
-
-  return runs ? "" : `The ${title} does not run here yet.`
-}
-
 // A desk is asked for as the set-up's form asks for it: by the language it is
 // lettered in and by each piece chosen under the name of its kind. One naming
-// no display its version could stand before, or none the desk runs, is not a
-// desk, and one naming a language its computer was not sold in takes the
-// first it would be set up in.
+// no display its version could stand before is not a desk, and one naming a
+// language its computer was not sold in takes the first it would be set up in.
 function deskAsked(computer, query) {
-  const { name, versions, beside } = computer,
+  const { versions, beside } = computer,
     asked = query.get("language"),
     sold = Object.hasOwn(versions, asked),
     language = sold ? asked : languageAtFirst(computer),
@@ -163,9 +155,9 @@ function deskAsked(computer, query) {
       query.getAll(PIECES[each].kind).includes(each)
     ),
     display = displays.find(each => chosen.includes(each)),
-    runs = Desk.runs(name, display)
+    displayed = display != null
 
-  return runs ? { language, chosen } : null
+  return displayed ? { language, chosen } : null
 }
 
 // What a computer is set up with: what the desk asked for stands with it, or
@@ -1113,26 +1105,19 @@ class Showroom {
     return Array.from(inputs, input => input.value)
   }
 
-  // The line under the computer's name says what stands with it, and Switch
-  // on is offered only where the desk runs what was chosen, the reason given
-  // where it does not, or why it did not start when last switched on.
+  // The line under the computer's name says what stands with it, and the
+  // note under Switch on why it did not start when last switched on.
   #tell() {
-    const computer = this.#showing,
-      chosen = this.#piecesChosen(),
+    const chosen = this.#piecesChosen(),
       named = chosen.map(function (value) {
         const { title, description } = PIECES[value]
 
         return `the ${title} ${description}`
       }),
-      display = computer.displays.find(each => chosen.includes(each)),
-      reason = whyNotRunning(computer, display),
-      runs = reason == "",
-      button = this.#form.querySelector("button"),
       note = this.#form.querySelector("p")
 
     this.#line.textContent = `with ${named.join(" and ")}`
-    button.disabled = !runs
-    note.textContent = runs ? this.#trouble : reason
+    note.textContent = this.#trouble
   }
 
   // The reader is told why the desk did not start, and so is the page.

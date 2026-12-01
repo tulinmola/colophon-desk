@@ -21,7 +21,7 @@ function nameOn(filename) {
   return stem.toUpperCase()
 }
 
-export default class DiscLabel {
+export default class Label {
   #areas
   #context
   #paper

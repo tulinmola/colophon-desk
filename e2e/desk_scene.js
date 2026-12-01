@@ -23,6 +23,38 @@ async function stand(page) {
   await expect(options).toBeVisible(SLOW_WAIT)
 }
 
+// The desk named by the attributes given, standing in place of the page's own.
+async function standAs(page, attributes) {
+  await page.route("**/desk.html", async function (route) {
+    const response = await route.fetch(),
+      markup = await response.text(),
+      body = markup.replace('computer="cpc6128" monitor="ctm644"', attributes)
+
+    return route.fulfill({ response, body })
+  })
+  await stand(page)
+}
+
+// Playwright asks the browser to hand it the chooser without waiting for the
+// answer, so a click sent straight after listening can reach the browser first,
+// which opens its own dialog and cancels it. A page listens once, before the
+// desk stands, and goes on listening: a file is laid out for the chooser to
+// take, and a chooser that finds none laid out is left standing open.
+function filesLaidOut(page) {
+  const laidOut = []
+
+  page.on("filechooser", function (chooser) {
+    const file = laidOut.shift(),
+      offered = file != null
+
+    if (offered) {
+      chooser.setFiles(file)
+    }
+  })
+
+  return laidOut
+}
+
 function scene(page) {
   return page.screenshot(SCENE_ONLY)
 }
@@ -62,4 +94,4 @@ async function pointAt(page, { x, y }) {
   return { x: box.x + box.width * x, y: box.y + box.height * y }
 }
 
-export { DRIVE, SLOW_WAIT, blank, pointAt, scene, settled, stand }
+export { DRIVE, SLOW_WAIT, blank, filesLaidOut, pointAt, scene, settled, stand, standAs }

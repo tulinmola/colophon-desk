@@ -1,9 +1,20 @@
-import { DRIVE, SLOW_WAIT, blank, pointAt, settled, stand } from "./desk_scene.js"
+import {
+  DRIVE,
+  SLOW_WAIT,
+  blank,
+  filesLaidOut,
+  pointAt,
+  settled,
+  stand,
+  standAs
+} from "./desk_scene.js"
 import { expect, test } from "@playwright/test"
-import { deflateRawSync } from "node:zlib"
+import archive from "./archive.js"
 import { resolve } from "node:path"
 
-const MACHINE_PROBE = resolve(import.meta.dirname, "machine_probe.js")
+const FIRMWARE = "/js/emulator/firmware.js",
+  MACHINE_PROBE = resolve(import.meta.dirname, "machine_probe.js"),
+  TEXT_PROBE = resolve(import.meta.dirname, "text_probe.js")
 
 // Where the eject button stands on the canvas in the drive's view, as a fraction of its size.
 const EJECT_BUTTON = { x: 0.698, y: 0.518 }
@@ -92,83 +103,8 @@ const OCTETS = "application/octet-stream",
   BLANK = { name: "blank.dsk", mimeType: OCTETS, buffer: blankDisc() },
   HOLDING = { name: "holding.dsk", mimeType: OCTETS, buffer: discHolding("COLOPHON", "TXT") }
 
-// An archive as a reader's own would be: each file behind a header of its own,
-// then a directory of them, then the record that ends it [C]:
-// https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
-// Deflate is what a zip tool reaches for and what the desk unpacks; the
-// checksums are left at zero, which nothing in the desk reads.
-const LOCAL_HEADER = 0x04034b50,
-  DIRECTORY_ENTRY = 0x02014b50,
-  END_OF_DIRECTORY = 0x06054b50,
-  DEFLATED = 8,
-  UNICODE_NAMES = 1 << 11
-
-function archiveOf(files) {
-  const headers = [],
-    directory = []
-
-  let at = 0
-
-  for (const { name, contents, unicode = true } of files) {
-    const named = Buffer.from(name, unicode ? "utf8" : "latin1"),
-      packed = deflateRawSync(contents),
-      flags = unicode ? UNICODE_NAMES : 0,
-      header = Buffer.alloc(30)
-
-    header.writeUInt32LE(LOCAL_HEADER, 0)
-    header.writeUInt16LE(flags, 6)
-    header.writeUInt16LE(DEFLATED, 8)
-    header.writeUInt32LE(packed.length, 18)
-    header.writeUInt32LE(contents.length, 22)
-    header.writeUInt16LE(named.length, 26)
-
-    const entry = Buffer.alloc(46)
-
-    entry.writeUInt32LE(DIRECTORY_ENTRY, 0)
-    entry.writeUInt16LE(flags, 8)
-    entry.writeUInt16LE(DEFLATED, 10)
-    entry.writeUInt32LE(packed.length, 20)
-    entry.writeUInt32LE(contents.length, 24)
-    entry.writeUInt16LE(named.length, 28)
-    entry.writeUInt32LE(at, 42)
-
-    headers.push(header, named, packed)
-    directory.push(entry, named)
-    at += header.length + named.length + packed.length
-  }
-
-  const listed = Buffer.concat(directory),
-    end = Buffer.alloc(22)
-
-  end.writeUInt32LE(END_OF_DIRECTORY, 0)
-  end.writeUInt16LE(files.length, 8)
-  end.writeUInt16LE(files.length, 10)
-  end.writeUInt32LE(listed.length, 12)
-  end.writeUInt32LE(at, 16)
-
-  return Buffer.concat([...headers, listed, end])
-}
-
-function archive(name, files) {
-  return { name, mimeType: "application/zip", buffer: archiveOf(files) }
-}
-
-// Playwright asks the browser to hand it the chooser without waiting for the
-// answer, so a click sent straight after listening can reach the browser first,
-// which opens its own dialog and cancels it. A page listens once, before the
-// desk stands, and goes on listening: a disc is laid out for the chooser to
-// take, and a chooser that finds none laid out is left standing open.
 async function standListening(page) {
-  const laidOut = []
-
-  page.on("filechooser", function (chooser) {
-    const file = laidOut.shift(),
-      offered = file != null
-
-    if (offered) {
-      chooser.setFiles(file)
-    }
-  })
+  const laidOut = filesLaidOut(page)
 
   await page.emulateMedia({ reducedMotion: "reduce" })
   await stand(page)
@@ -556,4 +492,59 @@ test("the drive's lamp line goes up for a try at a drive with no disc in it", as
   const seen = await catalogueOnMachine(page, null)
 
   expect(seen).toEqual({ atPrompt: false, lit: true })
+})
+
+// A stream writes in ink 1 at start-up, which starts as colour 24, the
+// firmware's characters from &3800, mode 1: machine.spec.js says where each
+// comes from.
+const CPC_TEXT = { pens: [0x0a], matrices: 0x3800, pixel: 2 }
+
+// The lines a UK 464 shows once asked for its catalogue, run with nothing
+// drawn, beside the drive given.
+function catalogueLines(page, drive) {
+  return page.evaluate(
+    async function ([machineUrl, textUrl, firmwareUrl, beside, reading]) {
+      const { default: machineAtPrompt } = await import(machineUrl),
+        { default: readText } = await import(textUrl),
+        { default: fetchFirmware } = await import(firmwareUrl),
+        { machine, type } = await machineAtPrompt("cpc464", "en", "monitor", beside),
+        firmware = await fetchFirmware("cpc464")
+
+      type(["KeyC", "KeyA", "KeyT", "Enter", 2000])
+
+      const lines = await readText(machine.picture, firmware, reading)
+
+      machine.dispose()
+
+      return lines.map(line => line.trim()).filter(line => line != "")
+    },
+    [`/@fs${MACHINE_PROBE}`, `/@fs${TEXT_PROBE}`, FIRMWARE, drive, CPC_TEXT]
+  )
+}
+
+test("a 464 reads discs only with a DDI-1 beside it", async function ({ page }) {
+  await blank(page)
+
+  const alone = await catalogueLines(page, null),
+    interfaced = await catalogueLines(page, "ddi1")
+
+  expect(alone).toContain("Press PLAY then any key:")
+  expect(interfaced).toContain("Drive A: disc missing")
+})
+
+// Where the DDI-1's drive stands on the canvas in the whole desk's view, as a fraction of its size.
+const DDI1_DRIVE = { x: 0.82, y: 0.6 }
+
+test("a disc chosen at a DDI-1's drive goes into drive A", async function ({ page }) {
+  const laidOut = filesLaidOut(page),
+    notice = page.locator("output[name='drive']")
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await standAs(page, 'computer="cpc464" monitor="ctm644" drive="ddi1"')
+
+  const drive = await pointAt(page, DDI1_DRIVE)
+
+  laidOut.push(BLANK)
+  await page.mouse.click(drive.x, drive.y)
+  await expect(notice).toHaveText("blank.dsk is in drive A")
 })

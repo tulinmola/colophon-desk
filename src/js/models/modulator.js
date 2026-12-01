@@ -24,11 +24,15 @@ const LINE_SYNC_MIDDLE = 32
 // R, G and B go in at 470, 3K9 and 820 Ω, which would drive one colour a quarter low and tint white; but the drawing sends the DIN's blue to the chip's green input and its green to blue's, which no unit sold can have done, so which colour takes the 3K9 is not known, and the three are driven alike, a choice.
 const LUMA = [0.3, 0.59, 0.11]
 
-// Each of R, G and B leaves the CPC through 270 Ω with 220 pF at the socket [A]: the 6128's R126–R130 and C139–C141, CPC6128 Service Manual p. 17: https://archive.org/details/amstrad-cpc-6128-micro-computer-ctm-644-color-monitor-gt-65-green-monitor-service-manual, and the 664's R126, R128, R130 and C133–C135, CPC664 Service Manual pp. 19 and 21: https://archive.org/details/amstrad-cpc-664-service-manual. The Gate Array's own output impedance was not found and is taken as nothing.
+// Each of R, G and B leaves the CPC through a resistor, with a capacitor to ground at the socket where its board has one [A]: the 6128 through R126–R130, 270 Ω, and C139–C141, 220 pF, CPC6128 Service Manual p. 17: https://archive.org/details/amstrad-cpc-6128-micro-computer-ctm-644-color-monitor-gt-65-green-monitor-service-manual; the 664 through R126, R128, R130 and C133–C135, the same, CPC664 Service Manual pp. 19 and 21: https://archive.org/details/amstrad-cpc-664-service-manual; and the 464 through R126, R128 and R130, 220 Ω, with none, CPC464 Service Manual pp. 15–16: https://archive.org/details/Amstrad_CPC464_Service_Manual_1985_Amstrad_Consumer_Electronics. The Gate Array's own output impedance was not found and is taken as nothing.
+const SOCKETS = {
+  cpc464: { through: resistor(220), toGround: [] },
+  cpc664: { through: resistor(270), toGround: [capacitor(220e-12)] },
+  cpc6128: { through: resistor(270), toGround: [capacitor(220e-12)] }
+}
+
 // In the MP it meets C23 1 nF to ground, Dr1 10 µH bridged by C22 18 pF, C24 1 nF and R9 100 Ω to ground, then R8 470 Ω into the chip's 10 kΩ [A], the drawing above and MC1377/D p. 3. The chokes' Q is not given; 40 is taken.
-const r126 = resistor(270),
-  c139 = capacitor(220e-12),
-  c23 = capacitor(1e-9),
+const c23 = capacitor(1e-9),
   dr1 = inductor(10e-6, 40),
   c22 = capacitor(18e-12),
   c24 = capacitor(1e-9),
@@ -39,8 +43,6 @@ const r126 = resistor(270),
   intoChip = series(r8, pin3),
   termination = parallel(c24, r9, intoChip),
   beyondSocket = series(choke, termination),
-  socket = parallel(c139, c23, beyondSocket),
-  cable = divider(r126, socket),
   filter = divider(choke, termination),
   INPUT_TAPS = 40
 
@@ -55,15 +57,22 @@ const pin13 = resistor(50),
   coilLoad = parallel(tank, r21, pin10),
   COIL_TAPS = 64
 
-function inputAnswer(hertz) {
-  const cabled = cable(hertz),
-    filtered = filter(hertz),
-    reaching = multiply(cabled, filtered),
-    cabledSteadily = cable(1),
-    filteredSteadily = filter(1),
-    steady = multiply(cabledSteadily, filteredSteadily)
+// What reaches the chip of what the computer's socket gives, as a share of
+// what a steady level gives.
+function inputAnswerFrom({ through, toGround }) {
+  const socket = parallel(...toGround, c23, beyondSocket),
+    cable = divider(through, socket)
 
-  return divide(reaching, steady)
+  return function (hertz) {
+    const cabled = cable(hertz),
+      filtered = filter(hertz),
+      reaching = multiply(cabled, filtered),
+      cabledSteadily = cable(1),
+      filteredSteadily = filter(1),
+      steady = multiply(cabledSteadily, filteredSteadily)
+
+    return divide(reaching, steady)
+  }
 }
 
 function coilOf(inductance) {
@@ -81,14 +90,15 @@ function throughCoil(inductance) {
   return -magnitude(reaching)
 }
 
-// Amstrad's MP-1 and MP-2 between a CPC and a television: R, G and B
-// low-passed, matrixed by a Motorola MC1377 and modulated on its own crystal's
-// subcarrier through one coil.
+// Amstrad's MP-1 and MP-2 between a CPC and a television: R, G and B, as the
+// computer named gives them, low-passed, matrixed by a Motorola MC1377 and
+// modulated on its own crystal's subcarrier through one coil.
 export default class Modulator extends PalEncoder {
-  constructor(picture) {
+  constructor(picture, computer) {
     const inductance = tuned(1e-6, 50e-6, throughCoil),
       coil = coilOf(inductance),
-      input = { answer: inputAnswer, taps: INPUT_TAPS },
+      answer = inputAnswerFrom(SOCKETS[computer]),
+      input = { answer, taps: INPUT_TAPS },
       signals = []
 
     for (let code = 0; code < 32; code++) {
