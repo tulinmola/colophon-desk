@@ -463,7 +463,7 @@ function buildScreen() {
     face,
     tilt: 90 - FACE_LEAN,
     place: placed(apex),
-    screen: "LUM"
+    screen: "310GNB31"
   }
 }
 

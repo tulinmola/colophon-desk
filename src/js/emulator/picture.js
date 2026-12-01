@@ -9,6 +9,7 @@ import {
   UnsignedByteType
 } from "three/webgpu"
 import { ivec2, rtt, texture, textureLoad, uniformArray, uv, vec3 } from "three/tsl"
+import Knob from "../knob"
 
 const CHANNEL_MAX = 0xff
 
@@ -19,6 +20,11 @@ export default class Picture {
   columns
   lines
 
+  // The figures the machine's signals are worked out with that are guesses,
+  // each a knob the reader may turn.
+  settings
+
+  #fed = null
   #followers = []
   #indices
   #palette
@@ -26,9 +32,10 @@ export default class Picture {
   #signals
 
   // The raster of a machine's codes, and what its sockets carry for each: the
-  // signals a screen may read, by the pins it names, each worked out from R,
-  // G and B as shares of the chip's full output.
-  constructor(framebuffer, { columns, rows, codes, rgb, signals, anisotropy }) {
+  // signals a tube may read, by the pins it reads them on, each worked out
+  // from the code, from its R, G and B as shares of the chip's full output,
+  // and from the guesses given, as they stand.
+  constructor(framebuffer, { columns, rows, codes, rgb, signals, guesses, anisotropy }) {
     const indices = new DataTexture(framebuffer, columns, rows, RedFormat, UnsignedByteType)
 
     indices.minFilter = NearestFilter
@@ -57,10 +64,14 @@ export default class Picture {
       anisotropy
     })
 
+    const feedAgain = () => this.#feedAgain(),
+      knobs = Object.entries(guesses).map(([name, value]) => [name, new Knob(value, feedAgain)])
+
     this.#indices = indices
     this.#palette = colours
     this.#rgb = rgb
     this.#signals = signals
+    this.settings = Object.fromEntries(knobs)
     this.node = node
     this.columns = columns
     this.lines = rows
@@ -88,20 +99,28 @@ export default class Picture {
     this.#followers.push(follower)
   }
 
-  // A screen reads the pins it names, and its tube makes light of what they
-  // carry: each code is laid through that light, as linear light.
+  // A tube reads the pins it names, and makes light of what they carry: each
+  // code is laid through that light, as linear light.
   feed(pins, light) {
-    const signalOf = this.#signals[pins]
+    const signalOf = this.#signals[pins],
+      { settings } = this
 
     for (const [code, colour] of this.#palette.entries()) {
       const levels = this.levelsOf(code),
-        signal = signalOf(levels),
+        signal = signalOf({ code, levels, settings }),
         lit = light(signal)
 
       colour.copy(lit)
     }
 
+    this.#fed = { pins, light }
     this.refresh()
+  }
+
+  #feedAgain() {
+    const { pins, light } = this.#fed
+
+    this.feed(pins, light)
   }
 
   // The bytes are the machine's own, so a frame is drawn by saying they moved.

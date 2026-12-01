@@ -130,17 +130,17 @@ export default class Model extends Group {
     }
   }
 
-  // A screen names the pins it reads, or the aerial, and is shown the picture
-  // given it on those: a machine's own, or a receiver's.
+  // A screen names its tube by type, and is shown the picture given it: a
+  // machine's own, or a receiver's.
   showPicture(picture) {
     let screen = null
 
     this.traverse(function (part) {
-      const pins = part.userData.screen,
-        lit = pins != null
+      const tube = part.userData.screen,
+        lit = tube != null
 
       if (lit) {
-        screen = new ScreenMaterial(part.geometry, picture, pins)
+        screen = new ScreenMaterial(part.geometry, picture, tube)
         part.material = screen
       }
     })

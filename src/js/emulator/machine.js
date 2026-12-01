@@ -44,7 +44,7 @@ export default class Machine {
   #ticksPerFrame
   #ticksPerMillisecond
 
-  constructor(module, { boot, codes, signals, anisotropy }) {
+  constructor(module, { boot, codes, signals, guesses, anisotropy }) {
     const framebufferAt = module._desk_framebuffer(),
       columns = module._desk_framebuffer_width(),
       rows = module._desk_framebuffer_height(),
@@ -56,7 +56,15 @@ export default class Machine {
       places = lines * BITS_A_LINE,
       ticksPerSecond = module._desk_ticks_per_second()
 
-    this.picture = new Picture(framebuffer, { columns, rows, codes, rgb, signals, anisotropy })
+    this.picture = new Picture(framebuffer, {
+      columns,
+      rows,
+      codes,
+      rgb,
+      signals,
+      guesses,
+      anisotropy
+    })
     this.keys = new Array(places * 2).fill(0)
     this.soundChannels = module._desk_sound_channels()
     this.#places = places

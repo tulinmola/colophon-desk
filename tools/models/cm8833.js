@@ -169,13 +169,36 @@ const SCREEN_CORNER = Math.hypot(SCREEN.halfWidth, SCREEN.halfHeight),
   SURROUND_DEPTH = GLASS_LIP + sagitta(SCREEN.halfHeight) - HAIRLINE,
   BORE_DEPTH = GLASS_LIP + sagitta(SCREEN_CORNER) + BORE_PAST
 
-// The picture is the whole beam path a +2 draws, 456 samples by 311 lines, its paper at samples 152 to 407 and lines 55 to 246 [A], the emulator's cli/main.c: https://github.com/tulinmola/colophon-emulator/blob/dca421e/cli/main.c
-// How much of it this monitor showed was never measured on one. The glass is taken to show 320 samples by 256 lines centred on the paper, across the useful screen, which draws the pixels within 3% of the shape PAL gives them. It is a guess.
+// The picture is the whole beam path a +2 draws, 456 samples by 311 lines, its paper at samples 152 to 407 and lines 55 to 246 [A], the emulator's cli/main.c: https://github.com/tulinmola/colophon-emulator/blob/dca421e/cli/main.c. A sample is half a T-state of the +2's 3546895 Hz clock, SPECTRUM_PLUS2_CLOCK_HERTZ in the emulator's src/spectrum.h; its line sync's middle stands at sample 38, and its frame sync began 8 lines before its first row [E], as src/js/models/tea2000.js reads them.
+// Philips sizes the picture on a cross-hatch, turning R485 "until 14 blocks correspond with a width of 26 cm" and R353 "until 10 blocks correspond with a height of 18.5 cm" [A], service manual p. 2. The PM5515 it names draws its vertical lines from twenty times the line's frequency [A], its service manual p. 4-10: https://archive.org/download/philips_pm5515_pm5516_pm5518/pm5515_pm5516_pm5518_text.pdf, 3.2 µs apart; the PM5519, which the CM8533's manual names for the same adjustments [A], its p. 3: https://archive.org/download/manual_CM8533_SM_PHILIPS_EN_DE/CM8533_SM_PHILIPS_EN_DE_text.pdf, gives "17 vertical lines … (distance 3.2 µs)" and "13 horizontal lines (distance 24 lines)" [A], its service manual p. 29: https://archive.org/download/philips_pm5519/pm5519.pdf. So a microsecond is 5.80 mm on the glass and a line 0.771 [E], and the useful screen shows 48.4 µs by 273 lines.
+// The centring "can be adjusted with R450" and "with R364" [A], service manual p. 2, which names no target, and the owner turns H. CENTRING besides: the cross-hatch is taken centred on the glass, a choice. Its first vertical line stands 12.4 µs after the line blanking's edge, the 12 µs blanking "finished delayed by 0.4 µs" [A], the PM5519's pp. 20–21, so the ninth of seventeen, at the middle, stands 12.4 + 8 × 3.2 µs after it, 34.15 µs after the line sync's middle, the sync lasting 4.7 µs after a front porch of 1.5 [E], ITU-R BT.470-6, Table 1-1: https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.470-6-199811-S!!PDF-E.pdf. Where its horizontal lines stand in the field is not given; the cross-hatch's middle line is taken on PAL's active field's, 166.25 lines after the field sync's first edge [E], as tools/models/kv1400.js takes it, a choice.
 const RASTER = { columns: 456, rows: 311 },
-  SHOWN = { left: 120, columns: 320, top: 23, rows: 256 },
-  SHOWN_MIDDLE = [SHOWN.left + SHOWN.columns / 2, SHOWN.top + SHOWN.rows / 2],
-  SAMPLE = (2 * SCREEN.halfWidth) / SHOWN.columns,
-  LINE = (2 * SCREEN.halfHeight) / SHOWN.rows
+  CLOCK = 3546895,
+  SAMPLES_A_MICROSECOND = (2 * CLOCK) / 1e6,
+  LINE_SYNC_MIDDLE = 38,
+  ROWS_AFTER_FIELD_SYNC = 8,
+  CROSSHATCH = {
+    block: 3.2,
+    blockLines: 24,
+    across: 14,
+    width: 260,
+    down: 10,
+    height: 185,
+    firstLine: 12.4,
+    middleLine: 8
+  },
+  FRONT_PORCH = 1.5,
+  LINE_SYNC = 4.7,
+  FIELD_MIDDLE = 166.25,
+  MICROSECOND = CROSSHATCH.width / (CROSSHATCH.across * CROSSHATCH.block),
+  SAMPLE = MICROSECOND / SAMPLES_A_MICROSECOND,
+  LINE = CROSSHATCH.height / (CROSSHATCH.down * CROSSHATCH.blockLines),
+  CROSSHATCH_MIDDLE =
+    CROSSHATCH.firstLine + CROSSHATCH.middleLine * CROSSHATCH.block - FRONT_PORCH - LINE_SYNC / 2,
+  SHOWN_MIDDLE = [
+    LINE_SYNC_MIDDLE + CROSSHATCH_MIDDLE * SAMPLES_A_MICROSECOND,
+    FIELD_MIDDLE - ROWS_AFTER_FIELD_SYNC
+  ]
 
 // Below the glass the face carries PHILIPS, black, centred, about 34 by 7.5 about a middle 259 below the top [E], on novahollandia's and BBoAH's fronts.
 // Under it a strip runs the face's width, about 17 tall from 275 below the top [E], 273 to 283 on photographs and 15.8 on the drawing. It reads 0.5 to 0.7 of the face's light, the shade of its own recess [E]; how deep that recess is, and the ends left standing beside it, are not read: 1.5 and 1.5 are taken. The 3.5 left below it is the face's lower lip.
@@ -712,7 +735,7 @@ function buildScreen() {
     face,
     tilt: 90 - FACE_LEAN,
     place,
-    screen: "RGB"
+    screen: "M34EAQ10X"
   }
 }
 

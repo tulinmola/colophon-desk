@@ -17,7 +17,7 @@ class OptionsElement extends Element {
       <button type="button" name="options" title="Options" aria-expanded="false">${GEAR}</button>
       <aside aria-label="Options" hidden>
         <form>
-          <p>These figures are provisional, the tube's and the keys' alike. Turn them.</p>
+          <p>These figures are provisional, the picture's and the keys' alike. Turn them.</p>
           <label class="switch">
             <input name="enabled" type="checkbox" /> Phosphors and scanlines
           </label>
@@ -63,6 +63,10 @@ class OptionsElement extends Element {
           <label data-optional>
             Contrast<output aria-hidden="true"></output>
             <input name="contrast" type="range" min="0.2" max="1.2" step="0.01" />
+          </label>
+          <label data-optional>
+            Normal level (of bright)<output aria-hidden="true"></output>
+            <input name="normalLevel" type="range" min="0.6" max="1" step="0.01" />
           </label>
           <label data-optional>
             Picture<output aria-hidden="true"></output>

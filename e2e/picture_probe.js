@@ -43,7 +43,7 @@ const COMPUTERS = {
     stand(module, anisotropy) {
       module._desk_boot_spectrum48()
 
-      return new Spectrum(module, { anisotropy, boot: null })
+      return new Spectrum(module, { anisotropy, computer: "spectrum48", boot: null })
     },
     Aerial: Lm1889
   },
@@ -51,7 +51,7 @@ const COMPUTERS = {
     stand(module, anisotropy) {
       module._desk_boot_spectrumplus2()
 
-      return new Spectrum(module, { anisotropy, boot: null })
+      return new Spectrum(module, { anisotropy, computer: "spectrumplus2", boot: null })
     },
     Aerial: Tea2000
   }
@@ -77,10 +77,13 @@ function fill(framebuffer, start, end, columns, laid) {
   }
 }
 
+// The television's tube, a Trinitron.
+const TELEVISION = "350LB22"
+
 // A monitor is shown the machine's own picture; a television what its receiver
 // makes of the aerial its encoder gives it.
-function shownOn(pins, picture, { Aerial, anisotropy }) {
-  const televised = pins == "RF"
+function shownOn(tube, picture, { Aerial, anisotropy }) {
+  const televised = tube == TELEVISION
 
   if (!televised) {
     return { shown: picture, stages: [] }
@@ -93,12 +96,13 @@ function shownOn(pins, picture, { Aerial, anisotropy }) {
 }
 
 // Rasters of two halves, the first filling the top, laid through the light a
-// screen reading those pins makes of them, its settings turned as given, and
-// read back off the target: the first texel of a line in each half, and the
-// whole of those lines. A target the raster's own size reads its texels.
+// screen of that tube makes of them, the CTM644's unless another is named, its
+// settings turned as given, and read back off the target: the first texel of a
+// line in each half, and the whole of those lines. A target the raster's own
+// size reads its texels.
 export default async function readPicture(
   frames,
-  { pins = "RGB", settings = {}, across = ACROSS, down = DOWN, computer = "cpc6128" } = {}
+  { tube = "3701B22-TC20", settings = {}, across = ACROSS, down = DOWN, computer = "cpc6128" } = {}
 ) {
   const emulator = await createModule(),
     renderer = new WebGPURenderer({ antialias: false })
@@ -114,9 +118,9 @@ export default async function readPicture(
     framebuffer = emulator.HEAPU8.subarray(framebufferAt, framebufferAt + columns * rows),
     half = Math.floor(rows / 2) * columns,
     rgb = code => emulator._desk_rgb(code),
-    { shown, stages } = shownOn(pins, picture, { Aerial, anisotropy }),
+    { shown, stages } = shownOn(tube, picture, { Aerial, anisotropy }),
     glass = new PlaneGeometry(),
-    screen = new ScreenMaterial(glass, shown, pins),
+    screen = new ScreenMaterial(glass, shown, tube),
     material = new MeshBasicNodeMaterial(),
     quad = new QuadMesh(material),
     target = new RenderTarget(across, down, { depthBuffer: false })

@@ -60,8 +60,8 @@ const LUM_CONDUCTANCES = [1 / 3.3, 1 / 1, 1 / 10],
 // What the MONITOR socket's pins carry for one code, from R, G and B as shares
 // of the Gate Array's full output.
 const SIGNALS = {
-  RGB: levels => levels,
-  LUM: function (levels) {
+  RGB: ({ levels }) => levels,
+  LUM: function ({ levels }) {
     let weighted = 0
 
     for (const [pin, level] of levels.entries()) {
@@ -116,7 +116,7 @@ export default class Cpc extends Machine {
   }
 
   constructor(module, { anisotropy, boot }) {
-    super(module, { boot, codes: COLOUR_CODES, signals: SIGNALS, anisotropy })
+    super(module, { boot, codes: COLOUR_CODES, signals: SIGNALS, guesses: {}, anisotropy })
     this.#discAt = module._desk_disc()
     this.discCapacity = module._desk_disc_capacity()
     this.#module = module

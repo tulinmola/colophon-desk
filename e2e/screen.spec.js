@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 
 const PROBE = resolve(import.meta.dirname, "../perf/screen_probe.js")
 
-async function prepare(page, pins = "RGB") {
+async function prepare(page, tube) {
   const fixture = `/@fs${PROBE}`
 
   await page.route("**/screen-test", function (route) {
@@ -11,12 +11,12 @@ async function prepare(page, pins = "RGB") {
   })
   await page.goto("/screen-test")
   await page.evaluate(
-    async function ([url, pinsRead]) {
+    async function ([url, tubeNamed]) {
       const { default: createScreen } = await import(url)
 
-      window.screenTest = await createScreen({}, pinsRead)
+      window.screenTest = await createScreen({}, tubeNamed)
     },
-    [fixture, pins]
+    [fixture, tube]
   )
 }
 
@@ -288,7 +288,7 @@ test("picture glow crosses a source edge while distant black stays black", async
 })
 
 test("a green screen draws its lines with no mask across them", async function ({ page }) {
-  await prepare(page, "LUM")
+  await prepare(page, "310GNB31")
 
   const pixels = await page.evaluate(async function () {
       const screen = window.screenTest,

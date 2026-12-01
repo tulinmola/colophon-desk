@@ -10,7 +10,7 @@ import buildMonitorCords from "./monitor_cords.js"
 
 // x runs from the left end, y back from the front face and z up from the desk, in millimetres.
 
-// The monitor is two mouldings over a tube: front cabinet 170841, rear cabinet 170313, the handle 170312 folded into the top where the two meet, the brightness knob 170304 in the right side, the push button 170305 and the D.C. jack 170844 in the bottom strip, and the C.R.T. 170307 bolted by its four lugs into the front cabinet [A], CPC6128 Service Manual p26, CTM644 cabinet drawing and parts list: https://archive.org/details/Amstrad_CPC6128_Service_Manual_1985_Amstrad_Consumer_Electronics_a
+// The monitor is two mouldings over a tube: front cabinet 170841, rear cabinet 170313, the handle 170312 folded into the top where the two meet, the brightness knob 170304 in the right side, the push button 170305 and the D.C. jack 170844 in the bottom strip, and the C.R.T. 170307 bolted by its four lugs into the front cabinet [A], CPC6128 Service Manual p26, CTM644 cabinet drawing and parts list: https://archive.org/details/Amstrad_CPC6128_Service_Manual_1985_Amstrad_Consumer_Electronics_a. That tube is a 3701B22-TC20, "V001 C.R.T. 3701B22-TC20 170307" [A], the CTM644's electrical parts list, CPC6128, CTM644 and GT65 Service Manual p. 28: https://archive.org/details/amstrad-cpc-6128-micro-computer-ctm-644-color-monitor-gt-65-green-monitor-service-manual
 // The amendment manual redraws the same two mouldings as 170841/A and 170313/A for the MkII [A], p28: https://retronik.silicium.org/DOCUMENTS/Info/Amstrad_CPC/Amstrad%20CPC464%206128%20GT65%20CTM644%20MP3%20CT1%20amendment%20service%20manual.pdf
 // Neither drawing carries a dimension, so every figure below is Amstrad's overall size or read from photographs.
 
@@ -595,7 +595,15 @@ function buildScreen() {
     },
     place = [APERTURE_MIDDLE[0] + CENTRING[0], CENTRING[1], APERTURE_MIDDLE[1]]
 
-  return { name: "screen", shape: cap, material: PHOSPHOR, face, tilt: 90, place, screen: "RGB" }
+  return {
+    name: "screen",
+    shape: cap,
+    material: PHOSPHOR,
+    face,
+    tilt: 90,
+    place,
+    screen: "3701B22-TC20"
+  }
 }
 
 function buildFeet() {

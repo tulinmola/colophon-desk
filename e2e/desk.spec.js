@@ -211,6 +211,24 @@ test("the machine is heard while its sound is on, and not once it is off", async
   expect(await deliveries()).toBe(silenced)
 })
 
+test("a +2 before a monitor offers no sound to switch", async function ({ page }) {
+  const controls = page.locator("colophon-desk-controls")
+
+  await page.route("**/desk.html", async function (route) {
+    const response = await route.fetch(),
+      markup = await response.text(),
+      body = markup.replace(
+        'computer="cpc6128" monitor="ctm644"',
+        'computer="spectrumplus2" monitor="cm8833"'
+      )
+
+    return route.fulfill({ response, body })
+  })
+  await page.goto("/desk.html")
+  await expect(controls.getByRole("button", { name: "The monitor" })).toBeVisible(SLOW_WAIT)
+  await expect(controls.getByRole("button", { name: "Sound" })).toBeHidden()
+})
+
 // The 48K's supply in the whole desk's view, as a fraction of the canvas, and
 // then in the power's own view, which the first press carries the eye to.
 const SUPPLY = { x: 0.699, y: 0.715 },

@@ -24,7 +24,8 @@ const LAMP_GLOW = 1
 
 // The computers the desk runs, each by the machine that runs it, what puts its
 // picture on a television's aerial, the disc that lies before its drive where
-// it has one, and the displays whose glass it draws the picture on.
+// it has one, the displays whose glass it draws the picture on, and those it
+// is heard before where it is not heard before them all.
 const RUNNING = {
   cpc664: {
     machine: Cpc,
@@ -39,7 +40,22 @@ const RUNNING = {
     displays: ["ctm644", "gt65", "kv1400"]
   },
   spectrum48: { machine: Spectrum, aerial: Lm1889, displays: ["kv1400"] },
-  spectrumplus2: { machine: Spectrum, aerial: Tea2000, displays: ["kv1400"] }
+  // Before a monitor a +2 is heard at its SOUND socket: "If the monitor has an
+  // audio input, then this should be connected to the SOUND socket at the back
+  // of the +2" [A], user manual p. 199: https://archive.org/download/sinclair-zx-spectrum-plus-2-manual/page/n199.jpg,
+  // and the French +2's lead carries the same mix to the monitor: its RGB
+  // socket's pin 3, joined to that socket by LK8 [A], the +2's service manual
+  // p. 5: https://k1.spdns.de/Vintage/Sinclair/86/ZX%20Spectrum%2B2/Repair/Service%20Manual%20%2B2.pdf,
+  // goes to SCART 2 and 6 [D], traced by its owner: https://www.system-cfg.com/detailcollection.php?ident=84.
+  // That socket mixes the sound chip, the MIC line and the tape's line in
+  // proportions of its own, which the emulator gives nowhere, so before the
+  // CM8833 the +2 is silent.
+  spectrumplus2: {
+    machine: Spectrum,
+    aerial: Tea2000,
+    displays: ["kv1400", "cm8833"],
+    heardBefore: ["kv1400"]
+  }
 }
 
 // The desk switched on: the computer running, its picture on the glass, its
@@ -97,6 +113,8 @@ export default class Desk {
     // The computer's keys go down as the machine holds them, so the models
     // wait on the machine, and a machine that never starts loads none.
     const running = RUNNING[computer],
+      { heardBefore = running.displays } = running,
+      heard = heardBefore.includes(display),
       machine = await running.machine.create(signal, { anisotropy, computer, language }),
       { modulator, alongside = [] } = COMPUTERS.find(each => each.name == computer),
       fed = television == null || modulator == null ? {} : { modulator },
@@ -145,12 +163,17 @@ export default class Desk {
       pieces: models,
       power: this.#powerOf(model, byKind.supply)
     })
-    this.#amplifier = new Amplifier(machine)
+    this.#amplifier = heard ? new Amplifier(machine) : null
+  }
+
+  // Whether the machine is heard at this desk at all.
+  get sounds() {
+    return this.#amplifier != null
   }
 
   // Whether what the machine sounds is heard.
   get heard() {
-    return this.#amplifier.on
+    return this.#amplifier?.on ?? false
   }
 
   set heard(heard) {
@@ -202,7 +225,7 @@ export default class Desk {
     const machine = this.machine
 
     machine.advance(now)
-    this.#amplifier.advance()
+    this.#amplifier?.advance()
     this.#rig.advance(now)
     this.disc?.advance(now)
 
@@ -234,7 +257,7 @@ export default class Desk {
   }
 
   dispose() {
-    this.#amplifier.close()
+    this.#amplifier?.close()
     this.#rig.dispose()
     this.machine.dispose()
     this.#computer.dispose()

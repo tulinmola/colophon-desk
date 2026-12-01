@@ -10,6 +10,12 @@ const FIRMWARE = "/js/emulator/firmware.js",
 const CPC6128_BYTES = 0x8000,
   PART_BYTES = 0x4000
 
+// Each display's tube, by the type its screen names.
+const CTM644_TUBE = "3701B22-TC20",
+  GT65_TUBE = "310GNB31",
+  KV1400_TUBE = "350LB22",
+  CM8833_TUBE = "M34EAQ10X"
+
 // Two hardware colour codes far enough apart that no filtering could confuse
 // them, and what an eight-bit channel may lose crossing sRGB and back.
 const TOP_CODE = 26,
@@ -274,7 +280,7 @@ test("a green screen shows the firmware's colours as greens rising with their nu
   await blank(page)
 
   const frames = FIRMWARE_COLOURS.map(code => [code, code]),
-    reads = await readPicture(page, frames, { pins: "LUM" }),
+    reads = await readPicture(page, frames, { tube: GT65_TUBE }),
     greens = reads.map(read => read.top[1])
 
   for (let number = 1; number < greens.length; number++) {
@@ -298,7 +304,7 @@ test("a green screen driven past its full light keeps its phosphor's hue", async
     hues = []
 
   for (const settings of [{}, { brightness: 0.4, contrast: 1.2 }]) {
-    const [read] = await readPicture(page, frames, { pins: "LUM", settings }),
+    const [read] = await readPicture(page, frames, { tube: GT65_TUBE, settings }),
       [, green, blue] = read.top.map(lightOf)
 
     hues.push(blue / green)
@@ -319,7 +325,7 @@ test("turning a green screen's brightness up parts the paper from black, as a bl
 
   for (const brightness of [0, 0.25]) {
     const settings = { brightness },
-      [read] = await readPicture(page, frames, { pins: "LUM", settings }),
+      [read] = await readPicture(page, frames, { tube: GT65_TUBE, settings }),
       paper = lightOf(read.top[1]),
       black = lightOf(read.bottom[1])
 
@@ -330,6 +336,78 @@ test("turning a green screen's brightness up parts the paper from black, as a bl
 
   expect(high.black).toBeGreaterThan(low.black)
   expect(high.apart).toBeGreaterThan(low.apart * 2)
+})
+
+// A +2's sample is the ULA's four bits, brightness over green, red and blue,
+// and every one of them laid in turn.
+const PLUS2_BRIGHT = 0b1000,
+  PLUS2_GUNS = [0b0010, 0b0100, 0b0001],
+  PLUS2_SAMPLES = Array.from({ length: 16 }, (_unused, sample) => [sample, sample]),
+  BEFORE_CM8833 = { tube: CM8833_TUBE, computer: "spectrumplus2" }
+
+async function lightBeforeCm8833(page, frames, settings = {}) {
+  const reads = await readPicture(page, frames, { ...BEFORE_CM8833, settings })
+
+  return reads.map(read => read.top.map(lightOf))
+}
+
+test("a +2 before the CM8833 lights each colour by its own guns, lower without BRIGHT, its black black either way and its white the tube's, bluer than red", async function ({
+  page
+}) {
+  await blank(page)
+
+  const light = await lightBeforeCm8833(page, PLUS2_SAMPLES),
+    white = light[0b1111]
+
+  expect(light[0]).toEqual([0, 0, 0])
+  expect(light[PLUS2_BRIGHT]).toEqual([0, 0, 0])
+  expect(white[2]).toBeGreaterThan(white[0])
+
+  for (const [channel, gun] of PLUS2_GUNS.entries()) {
+    const own = light[gun],
+      brightest = Math.max(...own)
+
+    expect(own[channel]).toBe(brightest)
+  }
+
+  for (let colour = 1; colour < PLUS2_BRIGHT; colour++) {
+    const normal = light[colour],
+      bright = light[colour | PLUS2_BRIGHT]
+
+    for (const [channel, gun] of PLUS2_GUNS.entries()) {
+      const lit = (colour & gun) != 0
+
+      if (lit) {
+        expect(bright[channel]).toBeGreaterThan(normal[channel])
+      }
+    }
+  }
+})
+
+test("a +2's colours without BRIGHT come up to their bright ones on the CM8833 when their level is turned to full, or the tube is driven past its limit", async function ({
+  page
+}) {
+  await blank(page)
+
+  const colours = [0b0110, 0b1110].map(sample => [sample, sample])
+
+  for (const settings of [{ normalLevel: 1 }, { contrast: 1.2 }]) {
+    const [normal, bright] = await lightBeforeCm8833(page, colours, settings)
+
+    expect(normal).toEqual(bright)
+  }
+})
+
+test("turning the CM8833's brightness up lifts a +2's black off nothing", async function ({
+  page
+}) {
+  await blank(page)
+
+  const [black] = await lightBeforeCm8833(page, [[0, 0]], { brightness: 0.25 })
+
+  for (const channel of black) {
+    expect(channel).toBeGreaterThan(0)
+  }
 })
 
 // How far a broad field's light, averaged along a span of its line, may stand
@@ -349,8 +427,8 @@ test("a television shows a broad field of each of the firmware's colours as a mo
   await blank(page)
 
   const frames = FIRMWARE_COLOURS.map(code => [code, code]),
-    televised = await readPicture(page, frames, { pins: "RF", across: 2048, down: 312 }),
-    monitored = await readPicture(page, frames, { pins: "RGB", across: 1024, down: 312 })
+    televised = await readPicture(page, frames, { tube: KV1400_TUBE, across: 2048, down: 312 }),
+    monitored = await readPicture(page, frames, { tube: CTM644_TUBE, across: 1024, down: 312 })
 
   for (const [number, { topLine }] of televised.entries()) {
     const span = topLine.slice(...SPAN),
@@ -375,7 +453,7 @@ test("a television loses the detail of eighty columns that it keeps in broad str
   const white = FIRMWARE_COLOURS.at(-1),
     fine = [BLACK, white],
     broad = [...Array(32).fill(BLACK), ...Array(32).fill(white)],
-    reading = { pins: "RF", across: 2048, down: 312 },
+    reading = { tube: KV1400_TUBE, across: 2048, down: 312 },
     [fineRead, broadRead] = await readPicture(
       page,
       [
@@ -423,8 +501,8 @@ test("a television's colour crawls about colour edges from one frame to the next
     return largest
   }
 
-  const televised = await readPicture(page, frames, { pins: "RF", across: 2048, down: 312 }),
-    monitored = await readPicture(page, frames, { pins: "RGB", across: 1024, down: 312 })
+  const televised = await readPicture(page, frames, { tube: KV1400_TUBE, across: 2048, down: 312 }),
+    monitored = await readPicture(page, frames, { tube: CTM644_TUBE, across: 1024, down: 312 })
 
   expect(largestChange(televised)).toBeGreaterThan(2)
   expect(largestChange(monitored)).toBe(0)
@@ -466,7 +544,7 @@ test("a +2's colour on a television stands still from one frame to the next, its
         [block, block],
         [block, block]
       ],
-      { pins: "RF", across: 2048, down: 312, computer: "spectrumplus2" }
+      { tube: KV1400_TUBE, across: 2048, down: 312, computer: "spectrumplus2" }
     )
 
   expect(second.topLine).toEqual(first.topLine)
@@ -479,7 +557,7 @@ test("a +2's fine black and white comes out blue and yellow on a television, the
 
   const fine = [SPECTRUM_BLACK, SPECTRUM_WHITE],
     [read] = await readPicture(page, [[fine, fine]], {
-      pins: "RF",
+      tube: KV1400_TUBE,
       across: 2048,
       down: 312,
       computer: "spectrumplus2"
@@ -502,7 +580,7 @@ test("a 48K's colour on a television crawls from one frame to the next, its LM18
         [block, block],
         [block, block]
       ],
-      { pins: "RF", across: 2048, down: 312, computer: "spectrum48" }
+      { tube: KV1400_TUBE, across: 2048, down: 312, computer: "spectrum48" }
     )
 
   expect(second.topLine).not.toEqual(first.topLine)
@@ -525,7 +603,12 @@ for (const [computer, named] of [
     await blank(page)
 
     const frames = SPECTRUM_PRIMARIES.map(({ sample }) => [sample, sample]),
-      reads = await readPicture(page, frames, { pins: "RF", across: 2048, down: 312, computer })
+      reads = await readPicture(page, frames, {
+        tube: KV1400_TUBE,
+        across: 2048,
+        down: 312,
+        computer
+      })
 
     for (const [index, { strongest }] of SPECTRUM_PRIMARIES.entries()) {
       const span = reads[index].topLine.slice(...SPAN),
@@ -542,7 +625,7 @@ test("turning a television's colour down leaves its picture grey", async functio
 
   const red = FIRMWARE_COLOURS[6],
     frames = [[red, red]],
-    [read] = await readPicture(page, frames, { pins: "RF", settings: { colour: 0 } }),
+    [read] = await readPicture(page, frames, { tube: KV1400_TUBE, settings: { colour: 0 } }),
     [redChannel, green, blue] = read.top
 
   expect(Math.abs(redChannel - green)).toBeLessThanOrEqual(ROUNDING)

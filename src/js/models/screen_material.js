@@ -1,6 +1,16 @@
-import { Box2, Color, MeshBasicNodeMaterial, SRGBColorSpace, Vector2, Vector3 } from "three/webgpu"
+import {
+  Box2,
+  Color,
+  ColorManagement,
+  LinearSRGBColorSpace,
+  Matrix3,
+  MeshBasicNodeMaterial,
+  SRGBColorSpace,
+  Vector2,
+  Vector3
+} from "three/webgpu"
 import { Fn, If, dFdx, dFdy, float, fwidth, mix, uniform, uv, vec2, vec3 } from "three/tsl"
-import Knob from "./knob"
+import Knob from "../knob"
 
 // Trial slot fill; the CTM644 slot proportions remain unmeasured.
 const SLOT_FILL = 0.8
@@ -354,8 +364,8 @@ function stripes(at) {
 
 // A television's picture is its receiver's, and the controls it gives the
 // owner are turned there.
-function televisionTube({ at, surface, picture }) {
-  const settings = { grillePitch: uniform(0.65), scanlineWidth: uniform(0.3), ...picture.settings },
+function televisionTube({ at, surface }) {
+  const settings = { grillePitch: uniform(0.65), scanlineWidth: uniform(0.3) },
     millimetres = vec2(surface.millimetres),
     origin = vec2(surface.origin),
     physical = at.mul(millimetres).add(origin).div(settings.grillePitch)
@@ -363,21 +373,108 @@ function televisionTube({ at, surface, picture }) {
   return { settings, mask: stripes(physical), maskMean: STRIPE_FILL / 3 }
 }
 
-// Each tube by the pins its screen names.
-const TUBES = { RGB: colourTube, LUM: greenTube, RF: televisionTube }
+// A colour as CIE gives it, x and y, made a colour of unit luminance.
+function chromaticity([x, y]) {
+  return new Vector3(x / y, 1, (1 - x - y) / y)
+}
+
+// sRGB holds no light below nothing.
+const NOTHING = new Vector3()
+
+// What each gun's light makes in linear sRGB, a tube's phosphors standing where
+// given and its white where all three are full, scaled so that nothing it
+// makes runs past full.
+function phosphorsInSrgb({ red, green, blue, white }) {
+  const [r, g, b] = [red, green, blue].map(chromaticity),
+    primaries = new Matrix3(r.x, g.x, b.x, r.y, g.y, b.y, r.z, g.z, b.z),
+    inverse = primaries.clone().invert(),
+    shares = chromaticity(white).applyMatrix3(inverse),
+    weights = new Matrix3(shares.x, 0, 0, 0, shares.y, 0, 0, 0, shares.z),
+    toXyz = primaries.multiply(weights),
+    { fromXYZ } = ColorManagement.spaces[LinearSRGBColorSpace],
+    toSrgb = fromXYZ.clone().multiply(toXyz),
+    guns = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)],
+    most = new Vector3()
+
+  for (const gun of guns) {
+    const shown = gun.applyMatrix3(toSrgb).max(NOTHING)
+
+    most.add(shown)
+  }
+
+  const fullest = Math.max(most.x, most.y, most.z)
+
+  return toSrgb.multiplyScalar(1 / fullest)
+}
+
+// The CM8833's tube, an M34EAQ10X, one of Philips's "medium resolution colour display tube assemblies": phosphor stripes behind a slotted mask, the "Centre-to-centre distance of vertical identical colour phosphor stripes, at screen centre 0,42 mm" [A], Philips Data Handbook T8 (1986), p. 752: https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/philips/_dataBooks/1986_T08_Philips_Colour_TV_Picture_Tubes_and_Colour_Data_Graphic_Display_Tube_Assemblies.pdf. How far apart its slots stand along the stripes is not given, and the CTM644's guess stands for it.
+// Its phosphors stand at x 0.635, y 0.340 red, 0.315, 0.600 green and 0.150, 0.060 blue, and it was made to give white "of 9300 K + 27 M.P.C.D. (CIE co-ordinates x = 0,281, y = 0,311)" [A], pp. 752 and 760. The set's own white was set by eye, "until an optimum background colour is formed" [A], CM8833 service manual p. 2: https://archive.org/download/philipscm8833sm/philipscm8833sm.pdf, which no document names, and the tube's is taken. It is bluer than sRGB's white; its red and green stand a little past sRGB's and lose the blue they would take below nothing [E], and the most the tube makes is shown as bright as sRGB holds it, a choice.
+// The tube's light rises from spot cut-off as its drive's 2.69th power [E], fitted here to its typical cathode drive characteristic with cut-off at 110 V, T8 Fig. 15, p. 761, where the service manual's grey scale sets its cathodes [A], p. 2.
+const M34EAQ10X_PHOSPHORS = phosphorsInSrgb({
+    red: [0.635, 0.34],
+    green: [0.315, 0.6],
+    blue: [0.15, 0.06],
+    white: [0.281, 0.311]
+  }),
+  M34EAQ10X_GAMMA = 2.69
+
+// The CM8833 drives the tube from a TDA3505, whose CONTRAST is a gain and BRIGHTNESS a black level on the R, G and B it inserts, and which limits them at "white typ. 120 %" [A], Philips Data Handbook IC02b (1986), pp. 1177–1184: https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/philips/_dataBooks/1986_IC02b_Philips_Video_and_Associated_Systems_TDA1524A_to_TEA2000.pdf. Where in the chip it limits is not drawn, and it is taken after contrast and brightness, a guess. The drive is counted in shares of that limit, and light is held there.
+// Its input stage takes each gun into about 80 Ω and passes it on 1.18 times larger [E], service manual p. 15, so a gun of 1.02 V, what src/js/emulator/spectrum.js guesses a +2's lit gun gives with BRIGHT up, reaches the chip at 1.2 V, its nominal being 1 V [A]: at nominal contrast, "3 dB below max." [A], it meets the limit, two thirds round the CM8833's wheel [E], service manual p. 16. The grey scale is aligned with BRIGHTNESS "to 1/4 of its range" and the screen grid turned "to just visible light" [A], p. 2, which leaves black at the tube's cut-off there [E]. Where an owner kept either wheel is not known: CONTRAST rests at the chip's nominal and BRIGHTNESS where the grey scale was aligned, both guesses. The beam-current limiter, which pulls CONTRAST down past a current not read, and what the GREEN button makes of R, G and B are not drawn.
+function displayTube({ at, surface, picture }) {
+  const settings = {
+      phosphorPitch: uniform(0.42),
+      slotPitch: uniform(0.65),
+      scanlineWidth: uniform(0.3)
+    },
+    pitch = vec2(settings.phosphorPitch, settings.slotPitch),
+    millimetres = vec2(surface.millimetres),
+    origin = vec2(surface.origin),
+    physical = at.mul(millimetres).add(origin).div(pitch)
+
+  function light(levels) {
+    const lit = levels.map(function (level) {
+        const drive = settings.brightness.value + settings.contrast.value * level,
+          held = Math.min(drive, 1)
+
+        return held ** M34EAQ10X_GAMMA
+      }),
+      shown = new Vector3(...lit).applyMatrix3(M34EAQ10X_PHOSPHORS).max(NOTHING)
+
+    return new Color().setFromVector3(shown)
+  }
+
+  function lightAgain() {
+    picture.feed("RGB", light)
+  }
+
+  settings.brightness = new Knob(0, lightAgain)
+  settings.contrast = new Knob(1, lightAgain)
+  lightAgain()
+
+  return { settings, mask: phosphors(physical), maskMean: MASK_MEAN }
+}
+
+// Each tube by the type its screen names.
+const TUBES = {
+  "3701B22-TC20": colourTube,
+  "310GNB31": greenTube,
+  "350LB22": televisionTube,
+  M34EAQ10X: displayTube
+}
 
 export default class ScreenMaterial extends MeshBasicNodeMaterial {
   settings
 
   // The figures below, and the tubes' figures not cited above, are trial settings tuned by eye, not measured properties.
-  constructor(geometry, picture, pins) {
+  constructor(geometry, picture, type) {
     super()
 
     const surface = surfaceMapping(geometry),
       at = uv(),
-      tube = TUBES[pins]({ at, surface, picture }),
+      tube = TUBES[type]({ at, surface, picture }),
       settings = {
         ...tube.settings,
+        ...picture.settings,
         excitationWidth: uniform(0.18),
         glowRadius: uniform(0.2),
         glow: uniform(0.35),

@@ -17,7 +17,7 @@ import { texture } from "three/tsl"
 const RASTER = { columns: 1024, rows: 312 }
 
 // The plane carries that raster at the shape the beam sweeps, not the CTM644's aperture: the probe exercises the shader's arithmetic, not the tube. Its picture is framed in light already, so what a tube would feed it is never laid.
-export default async function createScreen(options = {}, pins = "RGB") {
+export default async function createScreen(options = {}, tube = "3701B22-TC20") {
   const renderer = new WebGPURenderer(options),
     data = new Uint8Array(RASTER.columns * RASTER.rows * 4),
     picture = new DataTexture(data, RASTER.columns, RASTER.rows),
@@ -40,7 +40,7 @@ export default async function createScreen(options = {}, pins = "RGB") {
 
   const node = texture(picture),
     framed = { node, lines: RASTER.rows, feed() {} },
-    material = new ScreenMaterial(geometry, framed, pins),
+    material = new ScreenMaterial(geometry, framed, tube),
     settings = material.settings,
     screen = new Mesh(geometry, material)
 

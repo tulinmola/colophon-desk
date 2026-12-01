@@ -1,5 +1,6 @@
-// A setting a display turns before its tube's curve, so whatever lies past it
-// is worked out again when it moves.
+// A figure turned before a tube's curve, a display's setting or a guess the
+// machine's signals are worked out with, so whatever lies past it is worked
+// out again when it moves.
 export default class Knob {
   #value
   #turned

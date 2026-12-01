@@ -109,6 +109,30 @@ test("a colour screen offers a mask and no brightness to turn, and a green one t
     .toBe(false)
 })
 
+test("the CM8833 offers its own controls and a mask, no colour, and the +2's level without BRIGHT, a guess", async function ({
+  page
+}) {
+  const controls = page.locator("colophon-options"),
+    own = controls.locator('[name="brightness"], [name="contrast"], [name="normalLevel"]'),
+    mask = controls.locator('[name="phosphorPitch"], [name="slotPitch"]'),
+    others = controls.locator('[name="picture"], [name="colour"], [name="grillePitch"]')
+
+  await page.route("**/desk.html", async function (route) {
+    const response = await route.fetch(),
+      markup = await response.text(),
+      body = markup.replace(
+        'computer="cpc6128" monitor="ctm644"',
+        'computer="spectrumplus2" monitor="cm8833"'
+      )
+
+    return route.fulfill({ response, body })
+  })
+  await stand(page)
+  await expect(own).toHaveCount(3)
+  await expect(mask).toHaveCount(2)
+  await expect(others).toHaveCount(0)
+})
+
 test("a television offers its owner's controls and a grille to turn, and no slots", async function ({
   page
 }) {

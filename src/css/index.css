@@ -81,6 +81,10 @@ colophon-options > button {
   border-radius: 0.4rem;
   cursor: pointer;
 
+  &[hidden] {
+    display: none;
+  }
+
   &[aria-pressed="true"] {
     color: var(--ground);
     background: var(--ink);

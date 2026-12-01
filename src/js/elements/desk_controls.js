@@ -129,7 +129,8 @@ class DeskControlsElement extends Element {
   }
 
   // The views shown follow the eye wherever the hand takes it, and wherever
-  // the controls send it; a view the computer has no parts for is not offered.
+  // the controls send it; a view the computer has no parts for is not offered,
+  // and nor is its sound where it is not heard.
   use(desk) {
     const { displayKind, viewNames } = desk,
       set = this.#menu.querySelector("[data-view='set']"),
@@ -146,6 +147,7 @@ class DeskControlsElement extends Element {
 
     this.#desk = desk
     desk.turnFrom(this.#surface, () => this.#showViews())
+    this.#soundButton.hidden = !desk.sounds
     this.#soundButton.setAttribute("aria-pressed", String(desk.heard))
     this.#showViews()
   }

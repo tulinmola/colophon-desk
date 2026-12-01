@@ -586,7 +586,7 @@ function buildScreen() {
     face,
     tilt: MASK.tilt,
     place: placed(apex),
-    screen: "RF"
+    screen: "350LB22"
   }
 }
 

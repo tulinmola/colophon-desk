@@ -37,7 +37,7 @@ import {
   taps,
   tuned
 } from "./networks"
-import Knob from "./knob"
+import Knob from "../knob"
 
 // The receiver of Sony's KV-1400, read off the KV-1400E's own schematic (chassis SCC-192A-A), parts list and alignment pages [A], service manual pp. 15, 29–30 and 36: https://archive.org/download/manualslib-id-4267546/714b82.pdf. No document for the UK's KV-1400UB was found; it is taken to differ from the E only in its sound and where its IF stands, which the picture's path drawn here never reaches.
 // Its IF response is not printed. Sony's own System I curve puts the chroma subcarrier "50%(6dB) below the peak" [A], KV-1320UB service manual p. 17: https://archive.org/download/manualslib-id-3799783/55e2c9.pdf, and the IF's fall is taken as a Gaussian through that point, a guess.
