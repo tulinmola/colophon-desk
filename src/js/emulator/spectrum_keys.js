@@ -11,8 +11,8 @@
 // The arrows and delete are CAPS SHIFT and a digit, which is what their
 // legends say on the case, so those keys close two switches.
 //
-// Caps Lock is absent, as browsers report it as a state rather than a press,
-// and Tab is left to the page for moving between elements.
+// Caps Lock is absent, and Tab is left to the page for moving between
+// elements.
 
 const keyAt = (halfRow, bit) => halfRow * 8 + bit
 
@@ -94,4 +94,17 @@ const PLUS2_KEY_MATRIX = {
   Period: [{ key: keyAt(7, 2), shift: SYMBOL_SHIFT }]
 }
 
-export { KEY_MATRIX, PLUS2_KEY_MATRIX }
+// Where a reader finds the keys whose place on their own keyboard does not
+// say: the Spectrum's key, and theirs.
+const KEY_GUIDE = {
+  keys: [
+    ["CAPS SHIFT", "Shift"],
+    ["SYMBOL SHIFT", "Control"],
+    ["DELETE", "Backspace"],
+    ["The cursor keys", "The arrows"],
+    ["BREAK", "Shift and Space"]
+  ],
+  shifts: { ShiftLeft: "CAPS SHIFT", ControlLeft: "SYMBOL SHIFT" }
+}
+
+export { KEY_GUIDE, KEY_MATRIX, PLUS2_KEY_MATRIX }

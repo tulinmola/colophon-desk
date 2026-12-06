@@ -18,7 +18,13 @@ const DESK_VIEW = { heading: -32, elevation: 16, margin: 0.25 },
   DRIVE_VIEW = { heading: -22, elevation: 34, margin: 0.1, closest: 0.45 },
   DATACORDER_VIEW = { heading: -12, elevation: 48, margin: 0.12, closest: 0.3 },
   POWER_VIEW = { heading: -25, elevation: 55, margin: 0.35, closest: 0.2 },
-  WORKED_VIEWS = { power: POWER_VIEW, drive: DRIVE_VIEW, datacorder: DATACORDER_VIEW }
+  KEYS_VIEW = { heading: 0, elevation: 62, margin: 0.04 },
+  WORKED_VIEWS = {
+    power: POWER_VIEW,
+    drive: DRIVE_VIEW,
+    datacorder: DATACORDER_VIEW,
+    keys: KEYS_VIEW
+  }
 
 const WIDEST_HEADING = 75
 
@@ -63,6 +69,22 @@ function fit(corners, axis, forward, slope) {
   return { along: (spanStart + spanEnd) / 2, distance: (spanEnd - spanStart) / (2 * slope) }
 }
 
+// The key a pointer is over, by the number the firmware reads it by, and by
+// the shift it closes as well where that is a place of its own.
+function keyOf(hit) {
+  const keys = hit?.object.geometry.getAttribute("_KEY")
+
+  if (!keys) {
+    return null
+  }
+
+  const key = keys.getX(hit.instanceId),
+    shifts = hit.object.geometry.getAttribute("_SHIFT"),
+    shift = shifts ? shifts.getX(hit.instanceId) : key
+
+  return shift == key ? key : { key, shift }
+}
+
 function sphericalOf({ eye, target }) {
   const offset = new Vector3().subVectors(eye, target)
 
@@ -75,6 +97,7 @@ export default class CameraRig {
   camera = new PerspectiveCamera(Pose.FIELD_OF_VIEW, 1)
   view = null
   #controls
+  #fitted = false
   #flight = null
   #leadsTo = new Map()
   #models = []
@@ -100,13 +123,12 @@ export default class CameraRig {
   }
 
   // The whole desk is everything standing on it, the display among the
-  // pieces; the power, the drive and the datacorder, where the desk has them,
-  // are each the parts the reader works there, and the face framed to watch
-  // them.
-  use({ computer, display, pieces, power, drive, datacorder }) {
+  // pieces; each place worked, where the desk has it, is the parts the reader
+  // works there and the face framed to watch them.
+  use({ computer, display, pieces, power, drive, datacorder, keys }) {
     const glass = display.getObjectByName("screen"),
       leadsTo = this.#leadsTo,
-      worked = { power, drive, datacorder }
+      worked = { power, drive, datacorder, keys }
 
     // A box takes its object's ancestors as they last stood, and nothing has
     // been drawn yet to carry the pieces to their places about the computer.
@@ -149,10 +171,6 @@ export default class CameraRig {
     this.view = "desk"
     this.#boundRetreat()
     this.#stand(pose)
-  }
-
-  get viewNames() {
-    return Array.from(this.#views.keys())
   }
 
   // A drag on the element given turns the camera, and a wheel or a pinch
@@ -231,10 +249,19 @@ export default class CameraRig {
     return pose
   }
 
-  // The views are fitted to a frame this wide for its height.
+  // The views are fitted to a frame this wide for its height. A frame taller
+  // than wide opens on the computer and its display, which the whole desk
+  // would leave small.
   fit(aspect) {
     const camera = this.camera,
+      opening = !this.#fitted,
+      upright = aspect < 1,
       standing = this.view != null && this.#flight == null
+
+    if (opening) {
+      this.view = upright ? "set" : "desk"
+      this.#fitted = true
+    }
 
     camera.aspect = aspect
     camera.updateProjectionMatrix()
@@ -253,9 +280,10 @@ export default class CameraRig {
     raycaster.setFromCamera(pointer, this.camera)
 
     const [nearest] = raycaster.intersectObjects(this.#models),
-      part = nearest?.object
+      part = nearest?.object,
+      key = keyOf(nearest)
 
-    return { name: part?.name, view: this.#leadsTo.get(part) }
+    return { name: part?.name, view: this.#leadsTo.get(part), key }
   }
 
   dispose() {

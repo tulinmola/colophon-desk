@@ -96,13 +96,11 @@ class DeskElement extends Element {
       return standing
     }
 
-    const controls = document.createElement("colophon-desk-controls"),
-      optionsPanel = document.createElement("colophon-options")
+    const controls = document.createElement("colophon-desk-controls")
 
-    this.append(controls, optionsPanel)
+    this.append(controls)
     controls.use(desk)
-    optionsPanel.use(desk)
-    renderer.setAnimationLoop(now => this.#frame(desk, now))
+    renderer.setAnimationLoop(now => this.#frame(desk, controls, now))
 
     return standing
   }
@@ -129,10 +127,17 @@ class DeskElement extends Element {
     return pieces
   }
 
-  #frame(desk, now) {
+  #frame(desk, controls, now) {
     const { clientWidth: width, clientHeight: height } = this.#canvas,
       canvas = { width, height },
-      frame = { left: 0, top: 0, width, height }
+      canvasBox = this.#canvas.getBoundingClientRect(),
+      stage = controls.stage.getBoundingClientRect(),
+      frame = {
+        left: stage.left - canvasBox.left,
+        top: stage.top - canvasBox.top,
+        width: stage.width,
+        height: stage.height
+      }
 
     desk.advance(now)
 

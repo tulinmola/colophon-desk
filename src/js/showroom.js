@@ -171,6 +171,16 @@ function chosenFor({ chosenAtFirst }, desk) {
   return desk?.chosen ?? chosenAtFirst
 }
 
+function standingWith(chosen) {
+  const named = chosen.map(function (value) {
+    const { title, description } = PIECES[value]
+
+    return `the ${title} ${description}`
+  })
+
+  return `with ${named.join(" and ")}`
+}
+
 function sameDesk(one, other) {
   const either = one == null || other == null
 
@@ -330,6 +340,7 @@ class Showroom {
   #canvas
   #controls = null
   #deskHeading
+  #deskLine
   #deskSection
   #drawing = false
   #drawn = null
@@ -340,12 +351,12 @@ class Showroom {
   #hovered = null
   #items = new Map()
   #languages = new Map()
+  #leaving
   #line
   #lineUpSection
   #main
   #onFrame
   #opened
-  #optionsPanel = null
   #panel
   #renderer
   #running = null
@@ -374,7 +385,8 @@ class Showroom {
       lineUpSection = main.querySelector(".line-up"),
       setUpSection = main.querySelector(".set-up"),
       deskSection = main.querySelector(".desk"),
-      setUpLink = deskSection.querySelector("a")
+      setUpLink = deskSection.querySelector("header a"),
+      leaving = deskSection.querySelector("dialog.leaving")
 
     renderer.setPixelRatio(devicePixelRatio)
     renderer.toneMapping = NeutralToneMapping
@@ -402,7 +414,9 @@ class Showroom {
 
     this.#canvas = canvas
     this.#deskHeading = deskSection.querySelector("h2")
+    this.#deskLine = deskSection.querySelector("header p")
     this.#deskSection = deskSection
+    this.#leaving = leaving
     this.#form = main.querySelector("form")
     this.#heading = main.querySelector(".set-up h2")
     this.#line = main.querySelector(".panel > p")
@@ -421,7 +435,8 @@ class Showroom {
     this.#form.addEventListener("submit", event => this.onSwitchedOn(event))
     this.#form.addEventListener("formdata", event => this.onFormData(event))
     back.addEventListener("click", linked)
-    setUpLink.addEventListener("click", linked)
+    setUpLink.addEventListener("click", event => this.onLeaving(event))
+    leaving.addEventListener("close", () => this.onLeavingAnswered())
     addEventListener("popstate", () => this.onAddressChanged())
     addEventListener("scroll", () => this.#draw(), { passive: true })
     turnByHand(stage, {
@@ -451,6 +466,35 @@ class Showroom {
     const address = new URL(event.currentTarget.href)
 
     this.#go(address)
+  }
+
+  onLeaving(event) {
+    const elsewhere = openedElsewhere(event)
+
+    if (elsewhere) {
+      return
+    }
+
+    event.preventDefault()
+    this.#leaving.returnValue = ""
+    this.#leaving.showModal()
+  }
+
+  // Put away unanswered when the browser's history takes the reader off the
+  // desk, the question may outlive it.
+  onLeavingAnswered() {
+    const leaving = this.#leaving.returnValue == "leave",
+      address = new URL(this.#setUpLink.href),
+      standing = this.#controls != null
+
+    if (leaving) {
+      this.#go(address)
+      return
+    }
+
+    if (standing) {
+      this.#controls.focus({ preventScroll: true })
+    }
   }
 
   // Switching on travels to the desk the form asks for, under an address of
@@ -856,6 +900,7 @@ class Showroom {
   // back to the set-up kept behind the desk, or to one set up afresh for a
   // desk opened by its address, and the panel comes.
   async #switchOff() {
+    this.#leaving.close()
     this.#deskSection.inert = true
 
     const computer = this.#showing,
@@ -869,9 +914,7 @@ class Showroom {
     const [from] = drawn.views(each => this.#frameOf(each))
 
     this.#controls.remove()
-    this.#optionsPanel.remove()
     this.#controls = null
-    this.#optionsPanel = null
     drawn.dispose()
     this.#hide(this.#deskSection)
     this.#setUp = null
@@ -986,15 +1029,15 @@ class Showroom {
   // The desk stands across a section of its own, under the reader's hands.
   #standDesk(computer, desk, loaded) {
     const controls = document.createElement("colophon-desk-controls"),
-      options = document.createElement("colophon-options"),
-      address = addressOf(computer)
+      address = addressOf(computer),
+      question = this.#leaving.querySelector("p")
 
-    this.#deskSection.append(controls, options)
+    this.#deskSection.prepend(controls)
     controls.use(loaded)
-    options.use(loaded)
     this.#controls = controls
-    this.#optionsPanel = options
     this.#setUpLink.href = address
+    this.#deskLine.textContent = standingWith(desk.chosen)
+    question.textContent = `The ${computer.title} is switched off, and everything in its memory goes with it.`
     this.#deskSection.hidden = false
     this.#drawn = loaded
     this.#running = desk
@@ -1147,14 +1190,9 @@ class Showroom {
   // note under Switch on why it did not start when last switched on.
   #tell() {
     const chosen = this.#piecesChosen(),
-      named = chosen.map(function (value) {
-        const { title, description } = PIECES[value]
-
-        return `the ${title} ${description}`
-      }),
       note = this.#form.querySelector("p")
 
-    this.#line.textContent = `with ${named.join(" and ")}`
+    this.#line.textContent = standingWith(chosen)
     note.textContent = this.#trouble
   }
 
@@ -1214,7 +1252,7 @@ class Showroom {
   }
 
   // A computer in the line-up stands in its own frame there, on its desk in
-  // the set-up's stage, and switched on across the whole of the desk's section.
+  // the set-up's stage, and switched on across the stage its controls leave it.
   #frameOf(name) {
     const section = this.#sectionShown(),
       inLineUp = section == this.#lineUpSection,
@@ -1227,7 +1265,7 @@ class Showroom {
       return rectOf(frame)
     }
 
-    return rectOf(running ? this.#deskSection : this.#stage)
+    return rectOf(running ? this.#controls.stage : this.#stage)
   }
 
   #draw() {

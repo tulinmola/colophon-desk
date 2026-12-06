@@ -24,8 +24,19 @@
         </div>
       </section>
       <section class="desk" aria-labelledby="desk-title" hidden>
-        <h2 id="desk-title"></h2>
-        <a href="./"><span aria-hidden="true">‹</span> Switch off</a>
+        <header>
+          <a href="./"><span aria-hidden="true">‹</span> Set-up</a>
+          <h2 id="desk-title"></h2>
+          <p></p>
+        </header>
+        <dialog class="leaving" aria-labelledby="leaving-title">
+          <form method="dialog">
+            <h3 id="leaving-title">Back to the set-up?</h3>
+            <p></p>
+            <button value="leave">Switch off and go back</button>
+            <button value="" autofocus>Stay at the desk</button>
+          </form>
+        </dialog>
       </section>
       <colophon-loading>
         <progress aria-label="Loading"></progress>

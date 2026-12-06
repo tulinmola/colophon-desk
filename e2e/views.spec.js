@@ -7,6 +7,14 @@ const WINDOWS = [
   { width: 480, height: 480 }
 ]
 
+test("a page taller than wide opens on the computer and its display", async function ({ page }) {
+  const front = page.getByRole("button", { name: "Front", exact: true })
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/desk.html")
+  await expect(front).toHaveAttribute("aria-pressed", "true", SLOW_WAIT)
+})
+
 // Where the glass stands on the canvas in the whole desk's view, as a fraction of its size.
 const GLASS = { x: 0.494, y: 0.443 }
 
@@ -102,21 +110,23 @@ test("the whole desk stands inside a window of any shape", async function ({ pag
   }
 })
 
-test("the monitor's button carries the eye to the glass, and the desk's brings it back", async function ({
+test("the screen's button carries the eye to the glass, and the desk's brings it back, while the keys stay the machine's", async function ({
   page
 }) {
   await stand(page)
 
   const desk = page.locator("colophon-desk"),
-    monitor = desk.getByRole("button", { name: "The monitor" }),
-    whole = desk.getByRole("button", { name: "The whole desk" }),
+    controls = desk.locator("colophon-desk-controls"),
+    monitor = desk.getByRole("button", { name: "Screen" }),
+    whole = desk.getByRole("button", { name: "Desk", exact: true }),
     original = await settled(page)
 
+  await controls.focus()
   await expect(whole).toHaveAttribute("aria-pressed", "true")
   await monitor.click()
   await expect(monitor).toHaveAttribute("aria-pressed", "true")
   await expect(whole).toHaveAttribute("aria-pressed", "false")
-  await expect(desk.locator("colophon-desk-controls")).toBeFocused()
+  await expect(controls).toBeFocused()
 
   await expect
     .poll(async function () {
@@ -145,8 +155,8 @@ test("the monitor and the drive answer the pointer, and a turn begun on one leav
 
   const desk = page.locator("colophon-desk"),
     surface = desk.locator(".surface"),
-    monitor = desk.getByRole("button", { name: "The monitor" }),
-    drive = desk.getByRole("button", { name: "The disc drive" }),
+    monitor = desk.getByRole("button", { name: "Screen" }),
+    drive = desk.locator(".holder[data-view='drive']"),
     glass = await pointAt(page, GLASS),
     slot = await pointAt(page, DRIVE),
     beside = await pointAt(page, BESIDE)
@@ -200,7 +210,7 @@ test("a view chosen while the eye still glides is reached exactly", async functi
   await stand(page)
 
   const desk = page.locator("colophon-desk"),
-    whole = desk.getByRole("button", { name: "The whole desk" }),
+    whole = desk.getByRole("button", { name: "Desk", exact: true }),
     middle = await pointAt(page, MIDDLE),
     original = await settled(page)
 
@@ -223,7 +233,7 @@ test("a view chosen while a pointer still holds the eye is reached", async funct
   page.on("pageerror", error => errors.push(error.message))
   await stand(page)
 
-  const whole = page.getByRole("button", { name: "The whole desk" }),
+  const whole = page.getByRole("button", { name: "Desk", exact: true }),
     middle = await pointAt(page, MIDDLE),
     original = await settled(page)
 

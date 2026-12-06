@@ -5,11 +5,13 @@
 // https://cpctech.cpcwiki.de/docs/keyboard.html — the same table the
 // emulator's own character legends come from.
 //
-// The table is the player's, in its src/js/emulator/cpc_keys.js, and is kept
-// as the player keeps it.
-//
-// Absent on purpose: Tab, which the page needs for moving between elements,
-// and Caps Lock, which browsers report as a state rather than a press.
+// The table is the player's, in its src/js/emulator/cpc_keys.js, with the
+// keys a reader's keyboard has no place for laid where other emulators lay
+// them: COPY on the left Alt, as Caprice32's src/keyboard.cpp, `{ CPC_COPY,
+// SDLK_LALT }`: https://github.com/ColinPitrat/caprice32/blob/5fb4644f79/src/keyboard.cpp,
+// and CPCBasicTS's "AltLeft": 9; f0 to f9 on F10 and F1 to F9 as well as on
+// the number pad, as its "F10": 15: https://github.com/benchmarko/CPCBasicTS/blob/f070503d1f/src/ui/Keyboard.ts;
+// TAB and CAPS LOCK on their own names.
 //
 // Amstrad changed what is printed on the caps from one country to the next and
 // not where they sit, so these positions serve the Spanish machine on the desk
@@ -18,11 +20,12 @@
 
 const keyAt = (line, bit) => line * 8 + bit
 
-export default {
+const KEY_MATRIX = {
   ArrowUp: [keyAt(0, 0)],
   ArrowRight: [keyAt(0, 1)],
   ArrowDown: [keyAt(0, 2)],
   ArrowLeft: [keyAt(1, 0)],
+  AltLeft: [keyAt(1, 1)],
 
   // the CPC's CLR
   Delete: [keyAt(2, 0)],
@@ -86,7 +89,9 @@ export default {
   Digit2: [keyAt(8, 1)],
   Escape: [keyAt(8, 2)],
   KeyQ: [keyAt(8, 3)],
+  Tab: [keyAt(8, 4)],
   KeyA: [keyAt(8, 5)],
+  CapsLock: [keyAt(8, 6)],
   KeyZ: [keyAt(8, 7)],
 
   // the CPC's DEL
@@ -103,5 +108,35 @@ export default {
   Numpad8: [keyAt(1, 3)],
   Numpad9: [keyAt(0, 3)],
   NumpadEnter: [keyAt(0, 6)],
-  NumpadDecimal: [keyAt(0, 7)]
+  NumpadDecimal: [keyAt(0, 7)],
+
+  F10: [keyAt(1, 7)],
+  F1: [keyAt(1, 5)],
+  F2: [keyAt(1, 6)],
+  F3: [keyAt(0, 5)],
+  F4: [keyAt(2, 4)],
+  F5: [keyAt(1, 4)],
+  F6: [keyAt(0, 4)],
+  F7: [keyAt(1, 2)],
+  F8: [keyAt(1, 3)],
+  F9: [keyAt(0, 3)]
 }
+
+// Where a reader finds the keys whose place on their own keyboard does not
+// say: the CPC's key, and theirs.
+const KEY_GUIDE = {
+  keys: [
+    ["ESC", "Esc"],
+    ["DEL", "Backspace"],
+    ["CLR", "Delete"],
+    ["COPY", "Left Alt, ⌥ on a Mac"],
+    ["TAB", "Tab"],
+    ["CAPS LOCK", "Caps Lock"],
+    ["RETURN", "Enter"],
+    ["f0 to f9", "The number pad, or F10 and F1 to F9"],
+    ["ENTER", "The number pad's Enter"]
+  ],
+  shifts: { ShiftLeft: "SHIFT", ControlLeft: "CONTROL" }
+}
+
+export { KEY_GUIDE, KEY_MATRIX }

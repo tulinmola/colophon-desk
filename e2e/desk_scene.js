@@ -5,7 +5,7 @@ import { expect } from "@playwright/test"
 const SCENE_ONLY = {
   fullPage: true,
   style: `colophon-desk-controls { outline: none !important; }
-    colophon-desk-controls > *, colophon-options { visibility: hidden; }`
+    colophon-desk-controls > * { visibility: hidden; }`
 }
 
 // Where frames are slow the desk takes seconds to stand and a picture seconds
@@ -16,11 +16,11 @@ const SLOW_WAIT = { timeout: 30000 }
 const DRIVE = { x: 0.822, y: 0.7 }
 
 async function stand(page) {
-  const options = page.locator("colophon-options")
+  const bar = page.locator("colophon-desk-controls .bar")
 
   await page.setViewportSize({ width: 480, height: 360 })
   await page.goto("/desk.html")
-  await expect(options).toBeVisible(SLOW_WAIT)
+  await expect(bar).toBeVisible(SLOW_WAIT)
 }
 
 // The desk named by the attributes given, standing in place of the page's own.
@@ -88,10 +88,33 @@ async function blank(page) {
   await page.goto("/machine-test")
 }
 
+// A narrow desk keeps the bar's rarer buttons under More.
+async function pressInBar(page, name) {
+  const button = page.getByRole("button", { name, exact: true }),
+    tucked = !(await button.isVisible())
+
+  if (tucked) {
+    await page.getByRole("button", { name: "More" }).click()
+  }
+
+  await button.click()
+}
+
 async function pointAt(page, { x, y }) {
   const box = await page.locator("colophon-desk canvas").boundingBox()
 
   return { x: box.x + box.width * x, y: box.y + box.height * y }
 }
 
-export { DRIVE, SLOW_WAIT, blank, filesLaidOut, pointAt, scene, settled, stand, standAs }
+export {
+  DRIVE,
+  SLOW_WAIT,
+  blank,
+  filesLaidOut,
+  pointAt,
+  pressInBar,
+  scene,
+  settled,
+  stand,
+  standAs
+}

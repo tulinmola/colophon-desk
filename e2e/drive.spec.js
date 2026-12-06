@@ -4,6 +4,7 @@ import {
   blank,
   filesLaidOut,
   pointAt,
+  pressInBar,
   settled,
   stand,
   standAs
@@ -123,7 +124,7 @@ async function chooseAtDrive(page, laidOut, file) {
 // The machine drops keys typed while it is still drawing its prompt.
 async function catalogue(page) {
   const controls = page.locator("colophon-desk-controls"),
-    monitor = controls.getByRole("button", { name: "The monitor" })
+    monitor = controls.getByRole("button", { name: "Screen" })
 
   await settled(page)
   await controls.focus()
@@ -142,13 +143,13 @@ test("the machine catalogues the disc chosen at the drive", async function ({ pa
   const other = await context.newPage(),
     laidOut = await standListening(page),
     otherLaidOut = await standListening(other),
-    notice = page.locator("output[name='drive']"),
-    otherNotice = other.locator("output[name='drive']")
+    held = page.locator(".holder[data-view='drive'] output"),
+    otherHeld = other.locator(".holder[data-view='drive'] output")
 
   await chooseAtDrive(page, laidOut, BLANK)
   await chooseAtDrive(other, otherLaidOut, HOLDING)
-  await expect(notice).toHaveText("blank.dsk is in drive A")
-  await expect(otherNotice).toHaveText("holding.dsk is in drive A")
+  await expect(held).toHaveText("blank.dsk")
+  await expect(otherHeld).toHaveText("holding.dsk")
 
   const catalogued = await catalogue(page),
     holding = await catalogue(other),
@@ -157,36 +158,93 @@ test("the machine catalogues the disc chosen at the drive", async function ({ pa
   expect(read).toBe(true)
 })
 
-test("a disc chosen at the drive is named in the notice, and the camera comes back", async function ({
+test("a disc image dropped anywhere on the desk goes into drive A", async function ({ page }) {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await stand(page)
+
+  const controls = page.locator("colophon-desk-controls"),
+    held = page.locator(".holder[data-view='drive'] output"),
+    image = blankDisc(),
+    bytes = Array.from(image),
+    carried = await page.evaluateHandle(function (disc) {
+      const transfer = new DataTransfer(),
+        file = new File([new Uint8Array(disc)], "blank.dsk")
+
+      transfer.items.add(file)
+
+      return transfer
+    }, bytes),
+    dropAllowed = await controls.evaluate(function (element, transfer) {
+      const over = new DragEvent("dragover", { dataTransfer: transfer, cancelable: true })
+
+      element.dispatchEvent(over)
+
+      return over.defaultPrevented
+    }, carried)
+
+  expect(dropAllowed).toBe(true)
+  await controls.dispatchEvent("dragenter", { dataTransfer: carried })
+  await controls.dispatchEvent("drop", { dataTransfer: carried })
+  await expect(held).toHaveText("blank.dsk")
+})
+
+test("a disc chosen at the drive is named in the bar, and the camera comes back", async function ({
   page
 }) {
   const laidOut = await standListening(page),
-    notice = page.locator("output[name='drive']"),
-    whole = page.getByRole("button", { name: "The whole desk" })
+    held = page.locator(".holder[data-view='drive'] output"),
+    whole = page.getByRole("button", { name: "Desk", exact: true })
 
   await chooseAtDrive(page, laidOut, BLANK)
-  await expect(notice).toHaveText("blank.dsk is in drive A")
+  await expect(held).toHaveText("blank.dsk")
   await expect(whole).toHaveAttribute("aria-pressed", "true")
+})
+
+test("a disc with a long name leaves every button of the bar within reach, however wide the page", async function ({
+  page
+}) {
+  const allowed = SLOW_WAIT.timeout * 3
+
+  test.setTimeout(allowed)
+
+  const laidOut = await standListening(page),
+    held = page.locator(".holder[data-view='drive'] output"),
+    sound = page.locator(".bar button[name='sound']"),
+    end = page.locator(".bar > :visible").last(),
+    named = { ...BLANK, name: "La Abadia Del Crimen (S) (128K) (1988) (CPM) [Original].dsk" }
+
+  await chooseAtDrive(page, laidOut, named)
+  await expect(held).toHaveText(named.name)
+
+  for (const width of [1440, 1024, 480]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect(end).toBeInViewport({ ratio: 1 })
+
+    const heard = await sound.getAttribute("aria-pressed")
+
+    await pressInBar(page, "Sound")
+    await expect(sound).not.toHaveAttribute("aria-pressed", heard)
+  }
 })
 
 test("the machine keeps the disc it has until the next one reaches the drive", async function ({
   page
 }) {
   const laidOut = await standListening(page),
-    notice = page.locator("output[name='drive']")
+    held = page.locator(".holder[data-view='drive'] output")
 
   await chooseAtDrive(page, laidOut, BLANK)
-  await expect(notice).toHaveText("blank.dsk is in drive A")
+  await expect(held).toHaveText("blank.dsk")
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await chooseAtDrive(page, laidOut, HOLDING)
   await page.waitForTimeout(MID_JOURNEY)
-  await expect(notice).toHaveText("blank.dsk is in drive A")
+  await expect(held).toHaveText("blank.dsk")
 
   const eject = await pointAt(page, EJECT_BUTTON)
 
   await page.mouse.click(eject.x, eject.y)
   await settled(page)
-  await expect(notice).toBeHidden()
+  await expect(held).toHaveText("empty")
 })
 
 test("the disc carries the name of the file it came from, where the drive leaves it showing", async function ({
@@ -205,10 +263,10 @@ test("the disc carries the name of the file it came from, where the drive leaves
 
   await chooseAtDrive(page, laidOut, sorcery)
   await chooseAtDrive(other, otherLaidOut, elite)
-  await expect(page.locator("output[name='drive']")).toHaveText("sorcery.dsk is in drive A")
-  await expect(other.locator("output[name='drive']")).toHaveText("elite.dsk is in drive A")
-  await page.getByRole("button", { name: "The disc drive" }).click()
-  await other.getByRole("button", { name: "The disc drive" }).click()
+  await expect(page.locator(".holder[data-view='drive'] output")).toHaveText("sorcery.dsk")
+  await expect(other.locator(".holder[data-view='drive'] output")).toHaveText("elite.dsk")
+  await pressInBar(page, "Drive A")
+  await pressInBar(other, "Drive A")
 
   const one = await settled(page),
     theOther = await settled(other),
@@ -221,21 +279,21 @@ test("an archive holding one disc puts that disc in, under its own name", async 
   page
 }) {
   const laidOut = await standListening(page),
-    notice = page.locator("output[name='drive']"),
+    held = page.locator(".holder[data-view='drive'] output"),
     zipped = archive("cpcrulez.zip", [
       { name: "readme.txt", contents: Buffer.from("notes") },
       { name: "SORCERY.dsk", contents: blankDisc() }
     ])
 
   await chooseAtDrive(page, laidOut, zipped)
-  await expect(notice).toHaveText("SORCERY.dsk is in drive A")
+  await expect(held).toHaveText("SORCERY.dsk")
 })
 
 test("an archive holding several discs offers them, and puts in the one chosen", async function ({
   page
 }) {
   const laidOut = await standListening(page),
-    notice = page.locator("output[name='drive']"),
+    held = page.locator(".holder[data-view='drive'] output"),
     discs = page.locator("dialog[name='discs'] menu button"),
     zipped = archive("set.zip", [
       { name: "CARA A.dsk", contents: blankDisc() },
@@ -246,7 +304,7 @@ test("an archive holding several discs offers them, and puts in the one chosen",
   await chooseAtDrive(page, laidOut, zipped)
   await expect(discs).toHaveText(["CARA A.dsk", "CARA B.dsk"])
   await discs.nth(1).click()
-  await expect(notice).toHaveText("CARA B.dsk is in drive A")
+  await expect(held).toHaveText("CARA B.dsk")
 })
 
 test("an archive holding no disc is refused", async function ({ page }) {
@@ -316,21 +374,21 @@ test("a disc is still in the drive when the power comes back", async function ({
   const never = await context.newPage(),
     laidOut = await standListening(page),
     neverLaidOut = await standListening(never),
-    notice = page.locator("output[name='drive']"),
+    held = page.locator(".holder[data-view='drive'] output"),
     turnOff = page.locator("dialog[name='power'] button[value='off']")
 
   await chooseAtDrive(page, laidOut, BLANK)
   await chooseAtDrive(never, neverLaidOut, BLANK)
-  await expect(notice).toHaveText("blank.dsk is in drive A")
+  await expect(held).toHaveText("blank.dsk")
 
   const badge = await pointAt(page, BADGE)
 
   await page.mouse.click(badge.x, badge.y)
   await turnOff.click()
-  await expect(notice).toHaveText("blank.dsk is in drive A")
+  await expect(held).toHaveText("blank.dsk")
 
   const close = await pointAt(page, BADGE_CLOSE),
-    whole = page.getByRole("button", { name: "The whole desk" })
+    whole = page.getByRole("button", { name: "Desk", exact: true })
 
   await page.mouse.click(close.x, close.y)
   await expect(whole).toHaveAttribute("aria-pressed", "true")
@@ -344,11 +402,11 @@ test("a disc is still in the drive when the power comes back", async function ({
 
 test("a machine left on by the answer is still running", async function ({ page }) {
   const laidOut = await standListening(page),
-    notice = page.locator("output[name='drive']"),
+    held = page.locator(".holder[data-view='drive'] output"),
     leaveOn = page.locator("dialog[name='power'] button[value='']")
 
   await chooseAtDrive(page, laidOut, BLANK)
-  await expect(notice).toHaveText("blank.dsk is in drive A")
+  await expect(held).toHaveText("blank.dsk")
 
   const badge = await pointAt(page, BADGE)
 
@@ -375,10 +433,7 @@ test("a file that is not a disc is refused, and the notice says why", async func
 
   await chooseAtDrive(page, laidOut, notes)
   await expect(notice).toHaveText("notes.txt was refused: the image is shorter than its own header")
-  await expect(page.getByRole("button", { name: "The disc drive" })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  )
+  await expect(page.getByLabel("Views").locator("[aria-pressed='true']")).toHaveCount(0)
 })
 
 test("an image larger than a disc's room is refused by its size", async function ({ page }) {
@@ -402,18 +457,14 @@ test("the eject button leaves the machine as if it had never been given a disc",
 
   const never = await context.newPage(),
     laidOut = await standListening(page),
-    notice = page.locator("output[name='drive']")
+    held = page.locator(".holder[data-view='drive'] output")
 
   await never.emulateMedia({ reducedMotion: "reduce" })
   await stand(never)
   await chooseAtDrive(page, laidOut, BLANK)
-  await expect(notice).toBeVisible()
-  await page.getByRole("button", { name: "The disc drive" }).click()
-
-  const eject = await pointAt(page, EJECT_BUTTON)
-
-  await page.mouse.click(eject.x, eject.y)
-  await expect(notice).toBeHidden()
+  await expect(held).toHaveText("blank.dsk")
+  await pressInBar(page, "Eject the disc")
+  await expect(held).toHaveText("empty")
 
   const ejected = await catalogue(page),
     empty = await catalogue(never),
@@ -426,13 +477,13 @@ test("a choice cancelled takes the camera back to the view it left", async funct
   await standListening(page)
 
   const desk = page.locator("colophon-desk"),
-    driveButton = desk.getByRole("button", { name: "The disc drive" }),
-    wholeButton = desk.getByRole("button", { name: "The whole desk" }),
+    chosen = desk.getByLabel("Views").locator("[aria-pressed='true']"),
+    wholeButton = desk.getByRole("button", { name: "Desk", exact: true }),
     fileInput = desk.locator("input[type='file']"),
     drive = await pointAt(page, DRIVE)
 
   await page.mouse.click(drive.x, drive.y)
-  await expect(driveButton).toHaveAttribute("aria-pressed", "true")
+  await expect(chosen).toHaveCount(0)
 
   await fileInput.dispatchEvent("cancel")
   await expect(wholeButton).toHaveAttribute("aria-pressed", "true")
@@ -537,7 +588,7 @@ const DDI1_DRIVE = { x: 0.82, y: 0.6 }
 
 test("a disc chosen at a DDI-1's drive goes into drive A", async function ({ page }) {
   const laidOut = filesLaidOut(page),
-    notice = page.locator("output[name='drive']")
+    held = page.locator(".holder[data-view='drive'] output")
 
   await page.emulateMedia({ reducedMotion: "reduce" })
   await standAs(page, 'computer="cpc464" monitor="ctm644" drive="ddi1"')
@@ -546,5 +597,5 @@ test("a disc chosen at a DDI-1's drive goes into drive A", async function ({ pag
 
   laidOut.push(BLANK)
   await page.mouse.click(drive.x, drive.y)
-  await expect(notice).toHaveText("blank.dsk is in drive A")
+  await expect(held).toHaveText("blank.dsk")
 })

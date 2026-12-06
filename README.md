@@ -56,6 +56,7 @@ Every figure is cited at the line that uses it. This is the other view: what the
 - [Schneider's CPC6128 Handbuch](https://archive.org/details/Schneider_CPC6128_Handbuch_1985_Schneider_Computer_Division_DE) and [CPCWiki on Schneider](https://web.archive.org/web/20210601095905/http://www.cpcwiki.eu/index.php/Schneider) — Germany's CPCs were Schneider's, lettered as the UK's and starting up under Schneider's name.
 - [CPC464 user instructions](https://archive.org/details/cpc464.en) — how a cassette goes into the datacorder's lid and is carried down onto its spindles, what each of the datacorder's keys does, and the two monitors the 464 is set up with, or the MP1 and a domestic television, and its start-up on the green one, bright green on a duller green.
 - [Reading the keyboard and Joysticks](https://cpctech.cpcwiki.de/docs/keyboard.html) — which line and bit each key sits on, and so where a browser's own keys reach the machine.
+- [CPCBasicTS](https://github.com/benchmarko/CPCBasicTS) — at a fixed commit, its keyboard table, which lays COPY on the left Alt and f0 on F10, as the desk does.
 - [Disk image file format](https://cpctech.cpcwiki.de/docs/dsk.html) — the layout of a disc image, which the tests write to give the drive discs of their own.
 - [CP/M 2.2 disc formats](https://www.seasip.info/Cpm/format22.html) — a directory entry, and the &E5 that marks one holding no file.
 - [CTM644 amendment service manual](https://retronik.silicium.org/DOCUMENTS/Info/Amstrad_CPC/Amstrad%20CPC464%206128%20GT65%20CTM644%20MP3%20CT1%20amendment%20service%20manual.pdf) — the monitor's cabinet mouldings, by part number, the GT65-2's DIN cord, a part of its own, and the later 464 and 6128 boards that place their rears' edge connectors.
@@ -209,7 +210,7 @@ Every figure is cited at the line that uses it. This is the other view: what the
 
 - [Amstrad's permission](https://worldofspectrum.net/app/themes/wosc-classic/static/legacy/amstrad-roms.txt) — Cliff Lawson's 1999 answer, under which these images are fetched, and which the emulator's own `tools/fetch-roms.sh` records in full along with what it does not reach.
 - [Arnold](https://github.com/rofl0r/arnold) — at a fixed commit, the two halves of the Spanish 6128's firmware, Amstrad part 40038, which the page joins and checks against its pin.
-- [Caprice32](https://github.com/ColinPitrat/caprice32) — at a fixed commit, the UK 464's firmware, the 664's and the UK 6128's, and Amstrad's AMSDOS image, the ROM the disc interface brings, whose own format table gives the filler byte the tests' discs are formatted with.
+- [Caprice32](https://github.com/ColinPitrat/caprice32) — at a fixed commit, the UK 464's firmware, the 664's and the UK 6128's, and Amstrad's AMSDOS image, the ROM the disc interface brings, whose own format table gives the filler byte the tests' discs are formatted with; and its keyboard table, which lays COPY on the left Alt.
 - [zenzx](https://github.com/ha1tch/zenzx) — at a fixed commit, the Spanish and French 464s' firmware and the French 6128's, whole, the 48K's, and the halves of the +2's chip, British and Spanish.
 - [Bread80's disassembly of the 6128's firmware](https://github.com/Bread80/CPC6128-Firmware-Source) — the maker's name the firmware starts up with, read from the board's links.
 

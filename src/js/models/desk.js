@@ -95,6 +95,9 @@ export default class Desk {
   machine = null
   settings
 
+  // The computer's name as the reader knows it.
+  title
+
   // What the picture is shown on: a monitor or a television.
   displayKind
   #amplifier
@@ -190,6 +193,7 @@ export default class Desk {
     arrange(model, byKind)
     this.#computer = model
     this.machine = machine
+    this.title = known.title
     this.settings = { ...screen.settings, ...model.keyboard }
     this.displayKind = displayKind
     this.#name = computer
@@ -213,7 +217,8 @@ export default class Desk {
       pieces: models,
       power: this.#powerOf(model, byKind.supply),
       drive: disc ? this.#driveOf(model, byKind.drive) : null,
-      datacorder: cassette ? this.#datacorderOf(model) : null
+      datacorder: cassette ? this.#datacorderOf(model) : null,
+      keys: this.#keyboardOf(model)
     })
     this.#amplifier = new Amplifier(machine)
   }
@@ -243,11 +248,6 @@ export default class Desk {
   // from -1 to 1, and the view it leads to.
   pick(pointer) {
     return this.#rig.pick(pointer)
-  }
-
-  // The views the computer has parts for.
-  get viewNames() {
-    return this.#rig.viewNames
   }
 
   // The machine's own power, and the lamp that shows it where it has one.
@@ -470,6 +470,18 @@ export default class Desk {
     }
 
     return { face, parts }
+  }
+
+  #keyboardOf({ keycaps }) {
+    const face = new Box3()
+
+    for (const keycap of keycaps) {
+      const reach = boundsOf(keycap)
+
+      face.union(reach)
+    }
+
+    return { face, parts: keycaps }
   }
 
   // The glass lies under the whole of what stands on the desk.

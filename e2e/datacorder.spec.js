@@ -1,4 +1,12 @@
-import { SLOW_WAIT, blank, filesLaidOut, pointAt, settled, standAs } from "./desk_scene.js"
+import {
+  SLOW_WAIT,
+  blank,
+  filesLaidOut,
+  pointAt,
+  pressInBar,
+  settled,
+  standAs
+} from "./desk_scene.js"
 import { expect, test } from "@playwright/test"
 import archive from "./archive.js"
 import { resolve } from "node:path"
@@ -237,16 +245,12 @@ test("a tape wound into its lead-in still loads, and one wound past its header h
 // it counts as lit.
 const LIT = 40
 
-function look(page, view) {
-  return page.getByRole("button", { name: view }).click()
-}
-
 async function standListening(page) {
   const laidOut = filesLaidOut(page)
 
   await page.emulateMedia({ reducedMotion: "reduce" })
   await standAs(page, 'computer="cpc464" monitor="ctm644"')
-  await look(page, "The datacorder")
+  await pressInBar(page, "Datacorder")
 
   return laidOut
 }
@@ -292,11 +296,11 @@ test("a tape chosen at the lid goes into the datacorder, and the program on it r
 
   const laidOut = await standListening(page),
     controls = page.locator("colophon-desk-controls"),
-    notice = page.locator("output[name='datacorder']")
+    held = page.locator(".holder[data-view='datacorder'] output")
 
   await chooseAtLid(page, laidOut, WHITE_BORDER)
-  await expect(notice).toHaveText("border.cdt is in the datacorder")
-  await look(page, "The monitor")
+  await expect(held).toHaveText("border.cdt")
+  await pressInBar(page, "Screen")
 
   const dark = await borderLight(page)
 
@@ -305,9 +309,9 @@ test("a tape chosen at the lid goes into the datacorder, and the program on it r
   await page.keyboard.press("NumpadEnter")
   await page.keyboard.up("Control")
   await settled(page)
-  await look(page, "The datacorder")
+  await pressInBar(page, "Datacorder")
   await clickAt(page, PLAY)
-  await look(page, "The monitor")
+  await pressInBar(page, "Screen")
   await page.keyboard.press("Space")
   await expect.poll(() => borderLight(page), { timeout: allowed }).toBeGreaterThan(dark + LIT)
 })
@@ -325,37 +329,64 @@ test("a file that is not a tape is refused", async function ({ page }) {
 
 test("an archive holding a tape puts that tape in, under its own name", async function ({ page }) {
   const laidOut = await standListening(page),
-    notice = page.locator("output[name='datacorder']"),
+    held = page.locator(".holder[data-view='datacorder'] output"),
     zipped = archive("cpc-power.zip", [
       { name: "readme.txt", contents: Buffer.from("notes") },
       { name: "BORDER.CDT", contents: WHITE_BORDER.buffer }
     ])
 
   await chooseAtLid(page, laidOut, zipped)
-  await expect(notice).toHaveText("BORDER.CDT is in the datacorder")
+  await expect(held).toHaveText("BORDER.CDT")
+})
+
+test("an archive holding a tape, dropped on a 464 with a DDI-1 beside it, goes into the datacorder", async function ({
+  page
+}) {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await standAs(page, 'computer="cpc464" monitor="ctm644" drive="ddi1"')
+
+  const controls = page.locator("colophon-desk-controls"),
+    held = page.locator(".holder[data-view='datacorder'] output"),
+    zipped = archive("cpc-power.zip", [{ name: "BORDER.CDT", contents: WHITE_BORDER.buffer }]),
+    bytes = Array.from(zipped.buffer),
+    carried = await page.evaluateHandle(
+      function ([name, contents]) {
+        const transfer = new DataTransfer(),
+          file = new File([new Uint8Array(contents)], name)
+
+        transfer.items.add(file)
+
+        return transfer
+      },
+      [zipped.name, bytes]
+    )
+
+  await controls.dispatchEvent("dragenter", { dataTransfer: carried })
+  await controls.dispatchEvent("drop", { dataTransfer: carried })
+  await expect(held).toHaveText("BORDER.CDT")
 })
 
 test("STOP/EJECT lets PLAY up first, and only pressed again opens the lid", async function ({
   page
 }) {
   const laidOut = await standListening(page),
-    notice = page.locator("output[name='datacorder']")
+    held = page.locator(".holder[data-view='datacorder'] output")
 
   await chooseAtLid(page, laidOut, WHITE_BORDER)
-  await expect(notice).toHaveText("border.cdt is in the datacorder")
+  await expect(held).toHaveText("border.cdt")
   await clickAt(page, PLAY)
   await clickAt(page, STOP_EJECT)
-  await expect(notice).toHaveText("border.cdt is in the datacorder")
+  await expect(held).toHaveText("border.cdt")
   await clickAt(page, STOP_EJECT)
-  await expect(notice).toBeHidden()
+  await expect(held).toHaveText("empty")
 })
 
 test("with nothing down, STOP/EJECT opens the lid at once", async function ({ page }) {
   const laidOut = await standListening(page),
-    notice = page.locator("output[name='datacorder']")
+    held = page.locator(".holder[data-view='datacorder'] output")
 
   await chooseAtLid(page, laidOut, WHITE_BORDER)
-  await expect(notice).toHaveText("border.cdt is in the datacorder")
+  await expect(held).toHaveText("border.cdt")
   await clickAt(page, STOP_EJECT)
-  await expect(notice).toBeHidden()
+  await expect(held).toHaveText("empty")
 })

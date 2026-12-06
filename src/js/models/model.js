@@ -44,6 +44,7 @@ function standIn(part, language) {
 export default class Model extends Group {
   keyboard = null
   #asked
+  #keycaps = []
   #printing
   #leads = []
   #prints = []
@@ -94,6 +95,7 @@ export default class Model extends Group {
     })
 
     model.#asked = language
+    model.#keycaps = lettered
     model.#printing = { small, anisotropy }
     model.#versioned = versioned
 
@@ -111,6 +113,10 @@ export default class Model extends Group {
     await Promise.all([...laying, ...lettering])
 
     return model
+  }
+
+  get keycaps() {
+    return this.#keycaps
   }
 
   // Its leads that stand in the language last asked for.

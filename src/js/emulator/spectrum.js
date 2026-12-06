@@ -1,4 +1,4 @@
-import { KEY_MATRIX, PLUS2_KEY_MATRIX } from "./spectrum_keys"
+import { KEY_GUIDE, KEY_MATRIX, PLUS2_KEY_MATRIX } from "./spectrum_keys"
 import Machine from "./machine"
 import createModule from "./module"
 import fetchFirmware from "./firmware"
@@ -59,6 +59,7 @@ const SPECTRUMS = {
 
 export default class Spectrum extends Machine {
   keyMatrix
+  keyGuide = KEY_GUIDE
 
   // Its SYMBOL SHIFT is the browser's CONTROL, so a chord holding CONTROL is
   // the machine's alone.

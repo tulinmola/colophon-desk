@@ -773,20 +773,61 @@ test("switching on stands the desk chosen under an address of its own, and Back 
   expect(errors).toEqual([])
 })
 
-test("an address naming a desk opens it switched on, and switching off sets it up as it stood", async function ({
+test("an address naming a desk opens it switched on, and leaving it sets it up as it stood", async function ({
   page
 }) {
   await page.goto("/?computer=cpc6128&language=es&monitor=ctm644&recorder=crc1001")
   await arrived(page)
   await expect(page.locator("colophon-desk-controls")).toBeFocused()
 
-  await page.getByRole("link", { name: "Switch off" }).click()
+  await page.getByRole("link", { name: "Set-up" }).click()
+  await page.getByRole("button", { name: "Switch off and go back" }).click()
   await arrived(page)
 
   await expect(page).toHaveURL(/\?computer=cpc6128$/u)
   await expect(page.getByRole("heading", { name: "Your Spanish CPC 6128" })).toBeVisible()
   await expect(page.getByRole("radio", { name: /Spanish/u })).toBeChecked()
   await expect(page.getByRole("checkbox", { name: /CRC-1001/u })).toBeChecked()
+})
+
+test("leaving the desk asks first, and a reader who stays is still typing on it", async function ({
+  page
+}) {
+  const controls = page.locator("colophon-desk-controls"),
+    question = page.getByRole("dialog", { name: "Back to the set-up?" })
+
+  await page.goto("/?computer=cpc6128&language=en&monitor=ctm644")
+  await arrived(page)
+  await page.getByRole("link", { name: "Set-up" }).click()
+  await expect(question).toContainText("The CPC 6128 is switched off")
+  await page.getByRole("button", { name: "Stay at the desk" }).click()
+
+  await expect(question).toBeHidden()
+  await expect(page).toHaveURL(/\?computer=cpc6128&language=en&monitor=ctm644$/u)
+  await expect(controls).toBeFocused()
+})
+
+test("Back taken while the desk asks about leaving puts the question away with the desk", async function ({
+  page
+}) {
+  const errors = errorsOf(page),
+    question = page.getByRole("dialog", { name: "Back to the set-up?" }),
+    green = page.getByRole("radio", { name: /GT65/u })
+
+  await page.goto("/?computer=cpc6128")
+  await arrived(page)
+  await page.getByRole("button", { name: "Switch on" }).click()
+  await arrived(page)
+  await page.getByRole("link", { name: "Set-up" }).click()
+  await expect(question).toBeVisible()
+
+  await page.goBack()
+  await arrived(page)
+
+  await expect(question).toBeHidden()
+  await green.check()
+  await expect(green).toBeChecked()
+  expect(errors).toEqual([])
 })
 
 test("a desk that does not start leaves its set-up standing, which says why", async function ({

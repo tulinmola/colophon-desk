@@ -1,4 +1,4 @@
-import { SLOW_WAIT, scene, settled, stand, standAs } from "./desk_scene.js"
+import { SLOW_WAIT, pressInBar, scene, settled, stand, standAs } from "./desk_scene.js"
 import { expect, test } from "@playwright/test"
 
 test("the options turn the tube and put it back", async function ({ page }) {
@@ -19,10 +19,10 @@ test("the options turn the tube and put it back", async function ({ page }) {
   await page.goto("/desk.html")
 
   const controls = page.locator("colophon-options"),
-    capture = { style: "colophon-options { visibility: hidden; }" }
+    capture = { style: "colophon-desk-controls aside { visibility: hidden; }" }
 
-  await expect(controls).toBeVisible()
-  await controls.getByRole("button", { name: "Options" }).click()
+  await expect(page.locator("colophon-desk-controls .bar")).toBeVisible(SLOW_WAIT)
+  await pressInBar(page, "Picture")
 
   const original = await page.screenshot(capture)
 
@@ -36,7 +36,7 @@ test("the options turn the tube and put it back", async function ({ page }) {
     })
     .toBe(false)
 
-  await controls.getByRole("button", { name: "Reset" }).click()
+  await controls.getByRole("button", { name: "Back to the desk's guesses" }).click()
 
   await expect
     .poll(async function () {
@@ -66,7 +66,7 @@ test("the options turn the tube and put it back", async function ({ page }) {
   await expect(excitation).toHaveValue("0")
   await expect(glow).toHaveValue("0")
   await expect(enabled).toBeChecked()
-  await controls.getByRole("button", { name: "Reset", exact: true }).click()
+  await controls.getByRole("button", { name: "Back to the desk's guesses" }).click()
   await expect(excitation).toHaveValue(initialExcitation)
   await expect(glow).toHaveValue(initialGlow)
 
@@ -97,7 +97,7 @@ test("a colour screen offers a mask and no brightness to turn, and a green one t
 
   const quiet = await settled(page)
 
-  await controls.getByRole("button", { name: "Options" }).click()
+  await pressInBar(page, "Picture")
   await controls.locator('[name="brightness"]').fill("0.3")
 
   await expect
