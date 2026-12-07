@@ -2,6 +2,7 @@ import {
   AnalyticLightNode,
   Data3DTexture,
   DataTexture,
+  DataUtils,
   HalfFloatType,
   Light,
   LinearFilter,
@@ -42,7 +43,7 @@ const LOBE_HALF = 0.644,
 
 // The bytes of a display's light, as the builder packed them: gzipped, the
 // length of a heading, the heading, and then the atlas, the field's Φ and its
-// spots, each as half floats in planes.
+// spots, each four bytes to a point in planes.
 async function bytesOf(name) {
   const url = new URL(`../../assets/light/${name}.bin`, import.meta.url),
     response = await fetch(url),
@@ -59,28 +60,100 @@ async function bytesOf(name) {
   return unpacked.arrayBuffer()
 }
 
-// Half floats four channels to a point, each channel's high bytes and then
-// its low bytes in planes of their own, every byte the difference from the one
-// before it in its plane.
-function halfFloatsOf(planes) {
+// Bytes four to a point, each channel in a plane of its own, every byte the
+// difference from the one before it in its plane.
+function pointsOf(planes) {
   const channels = 4,
-    count = planes.length / 2 / channels,
-    halves = new Uint16Array(count * channels)
+    count = planes.length / channels,
+    bytes = new Uint8Array(planes.length)
 
-  for (let plane = 0; plane < channels * 2; plane++) {
-    const channel = plane >> 1,
-      shift = plane % 2 == 0 ? 8 : 0,
-      start = plane * count
+  for (let channel = 0; channel < channels; channel++) {
+    const start = channel * count
 
     let byte = 0
 
     for (let at = 0; at < count; at++) {
       byte = (byte + planes[start + at]) & 255
-      halves[at * channels + channel] |= byte << shift
+      bytes[at * channels + channel] = byte
+    }
+  }
+
+  return bytes
+}
+
+// The amount of light a step other than 0 stands for, as the builder kept it
+// over the halvings given: 255 the glass filling all the sky, each step below
+// it a 254th of the halvings less.
+function amountOf(amountStep, stops) {
+  const halvings = (stops * (amountStep - 255)) / 254
+
+  return 2 ** halvings
+}
+
+// Where on the glass a light comes from and how widely, the first three of the
+// four figures at a point, as half floats in the same place, from the shares
+// of the glass's width, height and half its diagonal the builder kept.
+function placeInto(halves, bytes, at, { width, height }) {
+  const reach = Math.hypot(width, height) / 2,
+    across = (bytes[at] / 255 - 0.5) * width,
+    down = (bytes[at + 1] / 255 - 0.5) * height,
+    spread = (bytes[at + 2] / 255) * reach
+
+  halves[at] = DataUtils.toHalfFloat(across)
+  halves[at + 1] = DataUtils.toHalfFloat(down)
+  halves[at + 2] = DataUtils.toHalfFloat(spread)
+}
+
+// The atlas as half floats, four to a texel: across and down on the glass, the
+// spread and the share; a texel holding no light wholly empty.
+function atlasOf(planes, glass, stops) {
+  const bytes = pointsOf(planes),
+    halves = new Uint16Array(bytes.length)
+
+  for (let at = 0; at < bytes.length; at += 4) {
+    const amountStep = bytes[at + 3],
+      lit = amountStep != 0
+
+    if (lit) {
+      const amount = amountOf(amountStep, stops)
+
+      placeInto(halves, bytes, at, glass)
+      halves[at + 3] = DataUtils.toHalfFloat(amount)
     }
   }
 
   return halves
+}
+
+// The field's Φ and spots as half floats, four to a point: Φ from its
+// direction and its length, and where its light comes from as the atlas keeps
+// it; a point no light reaches wholly empty.
+function fieldOf(fluxPlanes, spotPlanes, glass, stops) {
+  const directions = pointsOf(fluxPlanes),
+    places = pointsOf(spotPlanes),
+    flux = new Uint16Array(directions.length),
+    spot = new Uint16Array(places.length)
+
+  for (let at = 0; at < directions.length; at += 4) {
+    const amountStep = directions[at + 3],
+      lit = amountStep != 0
+
+    if (lit) {
+      const x = (directions[at] / 255 - 0.5) * 2,
+        y = (directions[at + 1] / 255 - 0.5) * 2,
+        z = (directions[at + 2] / 255 - 0.5) * 2,
+        amount = amountOf(amountStep, stops),
+        length = Math.hypot(x, y, z),
+        scale = amount / length
+
+      flux[at] = DataUtils.toHalfFloat(x * scale)
+      flux[at + 1] = DataUtils.toHalfFloat(y * scale)
+      flux[at + 2] = DataUtils.toHalfFloat(z * scale)
+      placeInto(spot, places, at, glass)
+    }
+  }
+
+  return { flux, spot }
 }
 
 function filtered(dataTexture) {
@@ -129,20 +202,19 @@ export default class ScreenLight extends Light {
       length = new DataView(buffer).getUint32(0, true),
       heading = bytes.subarray(4, 4 + length),
       text = new TextDecoder().decode(heading),
-      { glass, atlas, field } = JSON.parse(text),
+      { glass, atlas, field, stops } = JSON.parse(text),
       [across, up, ahead] = field.counts,
-      atlasSize = atlas * atlas * 8,
-      fieldSize = across * up * ahead * 8,
+      atlasSize = atlas * atlas * 4,
+      fieldSize = across * up * ahead * 4,
       start = 4 + length,
       atlasPlanes = bytes.subarray(start, start + atlasSize),
       fluxPlanes = bytes.subarray(start + atlasSize, start + atlasSize + fieldSize),
       spotPlanes = bytes.subarray(start + atlasSize + fieldSize),
-      atlasHalves = halfFloatsOf(atlasPlanes),
-      fluxHalves = halfFloatsOf(fluxPlanes),
-      spotHalves = halfFloatsOf(spotPlanes),
+      atlasHalves = atlasOf(atlasPlanes, glass, stops),
+      fieldHalves = fieldOf(fluxPlanes, spotPlanes, glass, stops),
       atlasTexture = new DataTexture(atlasHalves, atlas, atlas),
-      flux = new Data3DTexture(fluxHalves, across, up, ahead),
-      spot = new Data3DTexture(spotHalves, across, up, ahead)
+      flux = new Data3DTexture(fieldHalves.flux, across, up, ahead),
+      spot = new Data3DTexture(fieldHalves.spot, across, up, ahead)
 
     return {
       glass,

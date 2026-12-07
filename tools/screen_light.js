@@ -2,7 +2,6 @@ import {
   Box3,
   BufferAttribute,
   BufferGeometry,
-  DataUtils,
   Group,
   Matrix3,
   Mesh,
@@ -18,14 +17,16 @@ import { unwrapUVs } from "three/addons/utils/unwrapUVs.js"
 // A texel keeps where on the glass its light comes from, how widely, and how much: the vector form factor of each facet of the glass's front, Φ = (1/2π) Σ θk (vk × vk+1) / |vk × vk+1| (Lambert's polygon formula, in Arvo's vector form: https://www.cs.cornell.edu/courses/cs6630/2020fa/notes/09area-lights.pdf), its share Φ·n, and the middle and spread of the facets weighed by their shares. Each facet is first cut to the part above the surface's horizon, as the LTC code cuts its polygon (Heitz et al. 2016, ClipQuadToHorizon: https://eheitzresearch.wordpress.com/415-2/), or a surface a few millimetres from the glass, as the groove round it, loses a whole facet that half stands behind it.
 // The field keeps at each point of its grid the vector form factor Φ of the whole glass, whose share on a surface there is Φ·n wherever the glass stands wholly above the surface's horizon, and where on the glass the light comes from and how widely. It covers FIELD.aside either side of the glass's middle, from the foot of the model to FIELD.above over the glass, and from FIELD.behind its rim to FIELD.ahead before it, room for the computer and what stands beside it, every FIELD.spacing.
 // The atlas is laid out by three's unwrapUVs: https://github.com/mrdoob/three.js/blob/r187/examples/jsm/utils/unwrapUVs.js. It lets a chart run over an edge of the solid as sharp as 48°, where a texel would mix two faces' light, so a chart is ended at any edge where the normals of the faces meeting there part by more than CREASE, as across a fillet's join they part by none. A texel takes the light where a triangle covers its middle, or else where a triangle passes within half its diagonal, so that a chart smaller than a texel is still written; one in a chart's gutter takes the mean of its written neighbours, as three's LightMapper fills its own: https://github.com/mrdoob/three.js/blob/r187/examples/jsm/lighting/LightMapper.js.
-// The facets' number, the atlas's size, the gutter, CREASE and FIELD are choices of how finely to work the light, not figures of any machine.
+// The page is given each figure in a byte. Where on the glass the light comes from, how widely, and which way the field's Φ points are each one of 256 even steps across the glass's width, its height, half its diagonal, which a spread of facets laid over the glass never passes, and from −1 to 1 on each axis. An amount is one of 254 steps over STOPS halvings below 1, the glass filling all the sky over a surface, each a 254th of STOPS halvings above the last, 2.8% at ten, and anything fainter is none.
+// The facets' number, the atlas's size, the gutter, CREASE, FIELD and STOPS are choices of how finely to work the light and carry it, not figures of any machine.
 const FACETS = { across: 12, down: 9 },
   ATLAS = 1024,
   PADDING = 2,
   REACH = 2,
   RAY_START = 1,
   CREASE = Math.cos((15 * Math.PI) / 180),
-  FIELD = { spacing: 0.025, aside: 0.7, above: 0.1, behind: 0.03, ahead: 0.7 }
+  FIELD = { spacing: 0.025, aside: 0.7, above: 0.1, behind: 0.03, ahead: 0.7 },
+  STOPS = 10
 
 const HALF_DIAGONAL = Math.SQRT1_2
 
@@ -743,19 +744,8 @@ function fill(texels, written) {
   return filled
 }
 
-function halvesOf(values) {
-  const halves = new Uint16Array(values.length)
-
-  for (let at = 0; at < values.length; at++) {
-    halves[at] = DataUtils.toHalfFloat(values[at])
-  }
-
-  return halves
-}
-
 // The atlas, four figures to a texel: across and down on the glass from its
-// middle, the spread, and the share, its first row where v is 0. A texel no
-// light falls on is left wholly empty, to pack small.
+// middle, the spread, and the share, its first row where v is 0.
 function bake(receivers, facets) {
   const parts = receivers.map(placedOf),
     texels = new Float32Array(ATLAS * ATLAS * 4),
@@ -793,17 +783,7 @@ function bake(receivers, facets) {
   eachTexelOf(parts, covered, write)
   eachTexelOf(parts, passedNear, write)
 
-  const filled = fill(texels, written)
-
-  for (let texel = 0; texel < ATLAS * ATLAS; texel++) {
-    const dark = !(filled[texel * 4 + 3] > 0)
-
-    if (dark) {
-      filled.fill(0, texel * 4, texel * 4 + 4)
-    }
-  }
-
-  return halvesOf(filled)
+  return fill(texels, written)
 }
 
 // The grid the field is kept on, in the display's own frame, whose front faces
@@ -847,27 +827,94 @@ function fieldOf(facets, { low, counts }) {
     }
   }
 
-  return { flux: halvesOf(flux), spot: halvesOf(spot) }
+  return { flux, spot }
 }
 
-// Half floats four to a point, as the page reads them: each channel's high
-// bytes and then its low bytes in planes of their own, every byte the
-// difference from the one before it in its plane, which packs smaller.
-function planesOf(halves) {
+// A share of a whole as a byte, 255 the whole.
+function byteOf(share) {
+  return Math.round(share * 255)
+}
+
+// The step an amount of light is kept as: 255 the glass filling all the sky,
+// each step below it a 254th of STOPS halvings less, and 0 none, or less than
+// the last step keeps. An amount a hair over 1 is the facets' rounding.
+function stepOf(amount) {
+  const halvings = Math.log2(amount),
+    step = Math.round(255 + (254 * halvings) / STOPS),
+    kept = Math.max(step, 0)
+
+  return Math.min(kept, 255)
+}
+
+// Where on the glass a light comes from and how widely, the first three of the
+// four figures at a point, as bytes in the same place: across and down as
+// shares of the glass's width and height either side of its middle, and the
+// spread as a share of half its diagonal.
+function placeBytesInto(bytes, figures, at, { width, height }) {
+  const reach = Math.hypot(width, height) / 2
+
+  bytes[at] = byteOf(figures[at] / width + 0.5)
+  bytes[at + 1] = byteOf(figures[at + 1] / height + 0.5)
+  bytes[at + 2] = byteOf(figures[at + 2] / reach)
+}
+
+// The atlas in bytes, a texel no light falls on wholly empty, to pack small.
+function atlasBytesOf(atlas, glass) {
+  const bytes = new Uint8Array(atlas.length)
+
+  for (let at = 0; at < atlas.length; at += 4) {
+    const amountStep = stepOf(atlas[at + 3]),
+      lit = amountStep != 0
+
+    if (lit) {
+      placeBytesInto(bytes, atlas, at, glass)
+      bytes[at + 3] = amountStep
+    }
+  }
+
+  return bytes
+}
+
+// The field in bytes: Φ as its direction and its length, an amount, and where
+// its light comes from as the atlas keeps it; a point no light reaches wholly
+// empty.
+function fieldBytesOf({ flux, spot }, glass) {
+  const directions = new Uint8Array(flux.length),
+    places = new Uint8Array(spot.length)
+
+  for (let at = 0; at < flux.length; at += 4) {
+    const length = Math.hypot(flux[at], flux[at + 1], flux[at + 2]),
+      amountStep = stepOf(length),
+      lit = amountStep != 0
+
+    if (lit) {
+      for (let axis = 0; axis < 3; axis++) {
+        directions[at + axis] = byteOf(flux[at + axis] / length / 2 + 0.5)
+      }
+
+      directions[at + 3] = amountStep
+      placeBytesInto(places, spot, at, glass)
+    }
+  }
+
+  return { flux: directions, spot: places }
+}
+
+// Bytes four to a point, as the page reads them: each channel in a plane of
+// its own, every byte the difference from the one before it, which packs
+// smaller.
+function planesOf(bytes) {
   const channels = 4,
-    count = halves.length / channels,
-    planes = new Uint8Array(halves.length * 2)
+    count = bytes.length / channels,
+    planes = new Uint8Array(bytes.length)
 
-  for (let plane = 0; plane < channels * 2; plane++) {
-    const channel = plane >> 1,
-      shift = plane % 2 == 0 ? 8 : 0
-
+  for (let channel = 0; channel < channels; channel++) {
     let before = 0
 
     for (let at = 0; at < count; at++) {
-      const byte = (halves[at * channels + channel] >> shift) & 255
+      const byte = bytes[at * channels + channel]
 
-      planes[plane * count + at] = (byte - before) & 255
+      planes[channel * count + at] = (byte - before) & 255
       before = byte
     }
   }
@@ -876,10 +923,13 @@ function planesOf(halves) {
 }
 
 // What the page reads, gzipped: the length of a heading, the heading, saying
-// where the glass stands and how the atlas and the field are laid, and then
-// the atlas, the field's Φ and its spots, each in planes.
+// where the glass stands, how the atlas and the field are laid, and over how
+// many halvings an amount is kept, and then the atlas, the field's Φ and its
+// spots, each in planes.
 function carriedOf(glass, grid, atlas, field) {
-  const heading = {
+  const atlasBytes = atlasBytesOf(atlas, glass),
+    fieldBytes = fieldBytesOf(field, glass),
+    heading = {
       glass: {
         centre: glass.centre.toArray(),
         across: glass.across.toArray(),
@@ -892,13 +942,20 @@ function carriedOf(glass, grid, atlas, field) {
         uvMiddle: glass.uvMiddle.toArray()
       },
       atlas: ATLAS,
-      field: { low: grid.low.toArray(), high: grid.high.toArray(), counts: grid.counts.toArray() }
+      field: { low: grid.low.toArray(), high: grid.high.toArray(), counts: grid.counts.toArray() },
+      stops: STOPS
     },
     text = JSON.stringify(heading),
     encoded = new TextEncoder().encode(text),
     counted = Uint32Array.of(encoded.length),
     length = new Uint8Array(counted.buffer),
-    pieces = [length, encoded, planesOf(atlas), planesOf(field.flux), planesOf(field.spot)],
+    pieces = [
+      length,
+      encoded,
+      planesOf(atlasBytes),
+      planesOf(fieldBytes.flux),
+      planesOf(fieldBytes.spot)
+    ],
     total = pieces.reduce((sum, piece) => sum + piece.length, 0),
     whole = new Uint8Array(total)
 
