@@ -219,6 +219,8 @@ static uint32_t run(uint32_t limit) {
    it, decoded as the monitor decodes it. */
 static uint32_t rgb(uint8_t colour_code) { return gate_array_rgb(colour_code); }
 
+static uint8_t peek(uint16_t address) { return cpc_peek(&cpc, address); }
+
 uint8_t *desk_amsdos(void) { return amsdos; }
 
 /* The operating system is the image's first half and BASIC its second, which
@@ -237,6 +239,7 @@ static void boot(uint32_t ram_size, uint8_t crtc_type, uint8_t manufacturer,
   const desk_machine_t machine = {.run = run,
                                   .sound = sound,
                                   .rgb = rgb,
+                                  .peek = peek,
                                   .keyboard = &cpc.keyboard,
                                   .keyboard_lines = CPC_KEYBOARD_LINES,
                                   .framebuffer_width = CPC_FRAMEBUFFER_WIDTH,

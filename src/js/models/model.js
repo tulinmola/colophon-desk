@@ -41,6 +41,14 @@ function standIn(part, language) {
   part.visible = part.userData.versions.includes(language)
 }
 
+// A key closing its own place alone is named by it, as the machines' tables
+// give it: a number, or a shift that is its own place.
+function placeName(place) {
+  const { key, shift } = typeof place == "number" ? { key: place, shift: place } : place
+
+  return key == shift ? `${key}` : `${key}+${shift}`
+}
+
 export default class Model extends Group {
   keyboard = null
   #asked
@@ -117,6 +125,55 @@ export default class Model extends Group {
 
   get keycaps() {
     return this.#keycaps
+  }
+
+  // What each key of its caps wears, found by the place it closes and, for a
+  // key closing a shift's place as well, that shift: its rectangle of its
+  // print, the print as laid, and the plastic under it; and the language the
+  // print was laid in.
+  keyPrints() {
+    const worn = new Map(),
+      [first] = this.#keycaps,
+      firstLaid = this.#printOf(first)
+
+    for (const keycap of this.#keycaps) {
+      const { image } = this.#printOf(keycap).print,
+        print = { url: image.src, width: image.naturalWidth, height: image.naturalHeight },
+        plastic = `#${keycap.material.color.getHexString()}`,
+        { attributes } = keycap.geometry,
+        places = attributes._KEY,
+        shifts = attributes._SHIFT ?? places,
+        legends = attributes._LEGEND
+
+      for (let instance = 0; instance < places.count; instance++) {
+        const place = places.getX(instance),
+          shift = shifts.getX(instance),
+          named = placeName({ key: place, shift }),
+          seen = worn.has(named)
+
+        if (seen) {
+          continue
+        }
+
+        const legend = {
+          x: legends.getX(instance),
+          y: legends.getY(instance),
+          width: legends.getZ(instance),
+          height: legends.getW(instance)
+        }
+
+        worn.set(named, { legend, print, plastic })
+      }
+    }
+
+    return {
+      language: firstLaid.language,
+      wornBy(place) {
+        const named = placeName(place)
+
+        return worn.get(named)
+      }
+    }
   }
 
   // Its leads that stand in the language last asked for.
@@ -200,6 +257,10 @@ export default class Model extends Group {
     }
 
     super.dispose()
+  }
+
+  #printOf(keycap) {
+    return this.#prints.find(laid => laid.name == keycap.userData.legends)
   }
 
   async #printOn(part) {

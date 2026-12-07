@@ -74,6 +74,8 @@ static uint32_t run(uint32_t limit) {
 
 static uint32_t rgb(uint8_t sample) { return ula_rgb(sample); }
 
+static uint8_t peek(uint16_t address) { return spectrum_peek(&spectrum, address); }
+
 /* spectrum_init wipes the machine's own chips and not the store the host
  * lends it, so a machine made again would wake inside the dead one's memory.
  * Zero is a choice and not a figure: a real Spectrum wakes in whatever its
@@ -87,6 +89,7 @@ static void boot(spectrum_model model, uint32_t ram_size) {
       .run = run,
       .sound = sound,
       .rgb = rgb,
+      .peek = peek,
       .keyboard = &spectrum.keyboard,
       .keyboard_lines = SPECTRUM_HALF_ROWS,
       .framebuffer_width = (uint16_t)(frame->ticks_per_line * ULA_SAMPLES_PER_TICK),

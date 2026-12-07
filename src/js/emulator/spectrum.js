@@ -1,7 +1,42 @@
-import { KEY_GUIDE, KEY_MATRIX, PLUS2_KEY_MATRIX } from "./spectrum_keys"
+import {
+  CAPS_SHIFT,
+  KEY_GUIDE,
+  KEY_MATRIX,
+  PLUS2_KEY_MATRIX,
+  PLUS2_TAPPING,
+  SYMBOL_SHIFT,
+  TAPPING
+} from "./spectrum_keys"
 import Machine from "./machine"
 import createModule from "./module"
 import fetchFirmware from "./firmware"
+
+// Where the 48 BASIC ROM keeps what its keys give, and how it reads them [C],
+// The Complete Spectrum ROM Disassembly: the token table at 0095, each token
+// ending in a code with bit 7 set, the first standing for no token:
+// https://skoolkid.github.io/rom/asm/0095.html; the main key table at 0205, in
+// the order its keys are scanned in, each bit from the fifth down and in each
+// the half rows from the last: https://skoolkid.github.io/rom/asm/0205.html;
+// the tables after it as K_DECODE reaches them, adding a key's main code to a
+// base: https://skoolkid.github.io/rom/asm/0333.html; and the mode it decodes
+// in, from MODE and from FLAGS bit 3, which OUT_CURS sets from bit 2 as it
+// prints the cursor, with FLAGS2 bit 3 for capitals:
+// https://skoolkid.github.io/rom/asm/18E1.html
+const ROM = { tokens: 0x0095, mainKeys: 0x0205 },
+  BASES = {
+    extended: 0x01eb,
+    extendedShifted: 0x0205,
+    symbolShifted: 0x0229,
+    extendedDigits: 0x0254
+  },
+  SYSTEM = { flags: 0x5c3b, mode: 0x5c41, flags2: 0x5c6a },
+  FIRST_TOKEN = 0xa5,
+  NO_TOKEN = 0xbf,
+  LAST_OF_TOKEN = 0x80,
+  LETTER_MODE = 0b1000,
+  CAPS_LOCKED = 0b1000,
+  // The codes its own characters take where ASCII has others.
+  CHARACTERS = { 0x5e: "↑", 0x60: "£", 0x7f: "©" }
 
 // A sample is the ULA's four bits, brightness over green, red and blue:
 // ula.h in the emulator.
@@ -39,6 +74,7 @@ const SPECTRUMS = {
     versions: { en: "spectrum48" },
     boot: module => module._desk_boot_spectrum48(),
     keyMatrix: KEY_MATRIX,
+    tapping: TAPPING,
     signals: {},
     guesses: {},
     fullScaleBefore: { television: 26000 }
@@ -51,6 +87,7 @@ const SPECTRUMS = {
     versions: { en: "spectrumplus2", es: "spectrumplus2es", fr: "spectrumplus2" },
     boot: (module, displayKind) => module._desk_boot_spectrumplus2(displayKind == "monitor"),
     keyMatrix: PLUS2_KEY_MATRIX,
+    tapping: PLUS2_TAPPING,
     signals: PLUS2_SIGNALS,
     guesses: PLUS2_GUESSES,
     fullScaleBefore: { television: 28200, monitor: 35300 }
@@ -60,6 +97,7 @@ const SPECTRUMS = {
 export default class Spectrum extends Machine {
   keyMatrix
   keyGuide = KEY_GUIDE
+  tapping
 
   // Its SYMBOL SHIFT is the browser's CONTROL, so a chord holding CONTROL is
   // the machine's alone.
@@ -89,10 +127,142 @@ export default class Spectrum extends Machine {
   }
 
   constructor(module, { anisotropy, computer, displayKind, boot }) {
-    const { keyMatrix, signals, guesses, fullScaleBefore } = SPECTRUMS[computer]
+    const { keyMatrix, tapping, signals, guesses, fullScaleBefore } = SPECTRUMS[computer]
 
     super(module, { boot, codes: SAMPLE_CODES, signals, guesses, anisotropy })
     this.keyMatrix = keyMatrix
+    this.tapping = tapping
     this.fullScale = fullScaleBefore[displayKind]
+  }
+
+  // The letter of the cursor the 48 BASIC ROM shows, K, L, C, E or G; none
+  // while another ROM stands where it is read, as the +2's own does.
+  cursor() {
+    const standing = this.peek(ROM.tokens) == NO_TOKEN
+
+    if (!standing) {
+      return null
+    }
+
+    const mode = this.peek(SYSTEM.mode),
+      flags = this.peek(SYSTEM.flags),
+      flags2 = this.peek(SYSTEM.flags2),
+      lettered = (flags & LETTER_MODE) != 0,
+      locked = (flags2 & CAPS_LOCKED) != 0
+
+    switch (mode) {
+      case 1:
+        return "E"
+      case 2:
+        return "G"
+      default:
+        break
+    }
+
+    if (!lettered) {
+      return "K"
+    }
+
+    return locked ? "C" : "L"
+  }
+
+  // What each key gives now that its print is too small to say, by its
+  // number: the keyword where one is due, the word extended mode gives, and
+  // the sign SYMBOL SHIFT gives, each with the ink it is printed in.
+  givenNow(cursor, held) {
+    const given = new Map(),
+      symbol = held.has(SYMBOL_SHIFT),
+      shifted = symbol || held.has(CAPS_SHIFT),
+      extended = cursor == "E",
+      graphic = cursor == "G"
+
+    for (const [key, main] of this.#mainCodes()) {
+      const letter = main >= 0x41 && main <= 0x5a,
+        digit = main >= 0x30 && main <= 0x39,
+        extendedLetter = letter && extended,
+        signed = letter && symbol && !graphic,
+        keyword = letter && cursor == "K",
+        extendedDigit = digit && extended && symbol
+
+      if (extendedLetter) {
+        const table = shifted ? BASES.extendedShifted : BASES.extended,
+          code = this.peek(table + main),
+          text = this.#textOf(code)
+
+        given.set(key, { text, ink: shifted ? "red" : "green" })
+      } else if (signed) {
+        const code = this.peek(BASES.symbolShifted + main),
+          text = this.#textOf(code)
+
+        given.set(key, { text, ink: "red" })
+      } else if (keyword) {
+        const text = this.#textOf(main + FIRST_TOKEN)
+
+        given.set(key, { text, ink: "white" })
+      } else if (extendedDigit) {
+        const code = this.peek(BASES.extendedDigits + main),
+          text = this.#textOf(code)
+
+        given.set(key, { text, ink: "red" })
+      }
+    }
+
+    return given
+  }
+
+  // Each key's number, with its main code, for the forty keys bar CAPS SHIFT.
+  *#mainCodes() {
+    for (let bit = 4; bit >= 0; bit--) {
+      for (let halfRow = 7; halfRow >= 0; halfRow--) {
+        const index = (4 - bit) * 8 + (7 - halfRow),
+          key = halfRow * 8 + bit,
+          capsShift = key == CAPS_SHIFT
+
+        if (capsShift) {
+          continue
+        }
+
+        const main = this.peek(ROM.mainKeys + index)
+
+        yield [key, main]
+      }
+    }
+  }
+
+  #textOf(code) {
+    const token = code >= FIRST_TOKEN
+
+    if (token) {
+      return this.#tokenText(code - FIRST_TOKEN + 1)
+    }
+
+    return CHARACTERS[code] ?? String.fromCharCode(code)
+  }
+
+  #tokenText(index) {
+    let address = ROM.tokens
+
+    for (let skipped = 0; skipped < index; skipped++) {
+      while (this.peek(address) < LAST_OF_TOKEN) {
+        address++
+      }
+
+      address++
+    }
+
+    let text = ""
+
+    for (;;) {
+      const code = this.peek(address),
+        last = code >= LAST_OF_TOKEN,
+        character = last ? code - LAST_OF_TOKEN : code
+
+      text += CHARACTERS[character] ?? String.fromCharCode(character)
+      address++
+
+      if (last) {
+        return text.trim()
+      }
+    }
   }
 }

@@ -11,6 +11,10 @@ const CLICK_SLACK = 10
 // milliseconds: a presentation choice.
 const LETTING_GO = 1000
 
+// A pointer this coarse, and unable to hover, is a finger with no keyboard of
+// its own to give the machine.
+const FINGER = "(hover: none) and (pointer: coarse)"
+
 const KEYBOARD_ICON = html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
     <rect x="2" y="6" width="20" height="12" rx="2" />
     <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
@@ -89,6 +93,7 @@ const CONTROLS = html`<div class="stage">
       </div>
     </div>
   </div>
+  <colophon-keyboard hidden></colophon-keyboard>
   <aside class="guide" aria-label="Your keyboard and the computer's" hidden>
     <p class="matching"></p>
     <table>
@@ -191,6 +196,7 @@ class DeskControlsElement extends Element {
   #heldByPointer = new Map()
   #help
   #hovering = false
+  #keyboard
   #latched = new Set()
   #lettingGo = null
   #lost
@@ -211,6 +217,7 @@ class DeskControlsElement extends Element {
   #surface
   #typingButton
   #viewBeforeSwitching
+  #viewBeforeTapping = null
 
   init() {
     const { signal } = this,
@@ -222,6 +229,7 @@ class DeskControlsElement extends Element {
     this.#drop = this.querySelector(".drop")
     this.#guide = this.querySelector(".guide")
     this.#help = this.querySelector(".help")
+    this.#keyboard = this.querySelector("colophon-keyboard")
     this.#deskNotice = this.querySelector("output[name='desk']")
     this.#lost = this.querySelector("output[name='lost']")
     this.#menu = this.querySelector("menu")
@@ -254,6 +262,7 @@ class DeskControlsElement extends Element {
     this.#bar.addEventListener("mousedown", this.onBarPressed.bind(this), { signal })
     this.#bar.addEventListener("click", this.onBarClicked.bind(this), { signal })
     this.#picture.addEventListener("click", this.onPictureClicked.bind(this), { signal })
+    this.#keyboard.addEventListener("away", () => this.#switchKeyboard(), { signal })
     this.#resume.addEventListener("click", () => this.focus(), { signal })
     this.#powerDialog.addEventListener("close", this.onPowerAnswered.bind(this), { signal })
     document.addEventListener("keydown", this.onPageKeyDown.bind(this), { signal })
@@ -291,6 +300,7 @@ class DeskControlsElement extends Element {
     this.#fitSlots(desk)
     this.#writeGuide(desk)
     options.use(desk)
+    this.#keyboard.use(desk)
     desk.turnFrom(this.#surface, () => this.#showViews())
     this.#soundButton.setAttribute("aria-pressed", String(desk.heard))
     this.#showTyping()
@@ -578,7 +588,13 @@ class DeskControlsElement extends Element {
   }
 
   #switchTyping() {
-    const typing = document.activeElement == this
+    const typing = document.activeElement == this,
+      tapping = matchMedia(FINGER).matches
+
+    if (tapping) {
+      this.#switchKeyboard()
+      return
+    }
 
     if (typing) {
       this.#typingButton.focus()
@@ -610,6 +626,34 @@ class DeskControlsElement extends Element {
     this.#picture.hidden = !opening
     this.toggleAttribute("data-picture", opening)
     button.setAttribute("aria-expanded", String(opening))
+  }
+
+  // The keys stand under the screen they type on, which the eye goes to while
+  // they are up and comes back from once they are put away.
+  #switchKeyboard() {
+    const desk = this.#desk,
+      keyboard = this.#keyboard,
+      opening = keyboard.hidden,
+      pictured = !this.#picture.hidden
+
+    keyboard.hidden = !opening
+    this.toggleAttribute("data-tapping", opening)
+    this.#typingButton.setAttribute("aria-expanded", String(opening))
+
+    if (!opening) {
+      keyboard.releaseKeys()
+      this.#fitBar()
+      this.#lookBack(this.#viewBeforeTapping)
+      return
+    }
+
+    if (pictured) {
+      this.#switchPicture()
+    }
+
+    this.#viewBeforeTapping = desk.view
+    desk.look("display")
+    this.#showViews()
   }
 
   // The chooser is emptied before the read, or the same file chosen again
@@ -1032,6 +1076,7 @@ class DeskControlsElement extends Element {
     // from; one about to be destroyed keeps it here to watch.
     if (off) {
       desk.switchOn()
+      this.#keyboard.releaseKeys()
       this.#capsLock = false
       this.#showPower()
       this.#lookBack(this.#viewBeforeSwitching)
@@ -1055,6 +1100,7 @@ class DeskControlsElement extends Element {
     // again when the power comes back.
     if (off) {
       this.#desk.switchOff()
+      this.#keyboard.releaseKeys()
       this.#showPower()
       return
     }
@@ -1168,18 +1214,28 @@ class DeskControlsElement extends Element {
     this.#heldByCode.clear()
     this.#heldByPointer.clear()
     this.#latched.clear()
+    this.#keyboard.releaseKeys()
     this.#desk.machine.releaseAllKeys()
     this.#showTyping()
   }
 
   #showTyping() {
     const typing = document.activeElement == this,
+      tapping = matchMedia(FINGER).matches,
       { title } = this.#desk,
       doing = this.#typingButton.querySelector(".doing")
 
-    doing.textContent = typing ? `Typing on the ${title}` : `Click to type on the ${title}`
+    doing.textContent = this.#typingWords({ title, typing, tapping })
     this.toggleAttribute("data-typing", typing)
     this.#fitBar()
+  }
+
+  #typingWords({ title, typing, tapping }) {
+    if (tapping) {
+      return `The ${title}'s keys`
+    }
+
+    return typing ? `Typing on the ${title}` : `Click to type on the ${title}`
   }
 
   // Keys pressed on a button or in a dialog among the controls bubble here
@@ -1285,7 +1341,8 @@ class DeskControlsElement extends Element {
     this.#lettingGo = setTimeout(() => this.#giveKeysBack(), LETTING_GO)
   }
 
-  // Where touch hides the typing button, the focus is simply let go.
+  // While the keys are up the bar hides the typing button, and the focus is
+  // simply let go.
   #giveKeysBack() {
     this.#lettingGo = null
     this.#typingButton.focus()

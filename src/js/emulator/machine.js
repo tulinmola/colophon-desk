@@ -107,6 +107,20 @@ export default class Machine {
     }
   }
 
+  peek(address) {
+    return this.#module._desk_peek(address)
+  }
+
+  // How many frames have reached the glass since the machine was made.
+  get presented() {
+    return this.#presentCount
+  }
+
+  // The letter of the cursor its BASIC shows, where the desk reads one.
+  cursor() {
+    return null
+  }
+
   releaseAllKeys() {
     this.#held.clear()
     this.#pendingReleases.clear()

@@ -139,4 +139,147 @@ const KEY_GUIDE = {
   shifts: { ShiftLeft: "SHIFT", ControlLeft: "CONTROL" }
 }
 
-export { KEY_GUIDE, KEY_MATRIX }
+// Where a finger finds the CPC's keys on a phone held upright, by the names
+// above: its letters, and its other keys beside the 6128's own block of f-keys
+// and cursor keys, in that block's order. The pads are keys a game commonly
+// reads, and the words are typed key by key where the caps are lettered in
+// English, Spanish or German, which put them in the same places. A cap is
+// named as the UK's is lettered.
+const TAPPING = {
+  panels: [
+    {
+      name: "letters",
+      label: "Q W E",
+      blocks: [
+        [
+          [
+            "Digit1",
+            "Digit2",
+            "Digit3",
+            "Digit4",
+            "Digit5",
+            "Digit6",
+            "Digit7",
+            "Digit8",
+            "Digit9",
+            "Digit0"
+          ],
+          ["KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP"],
+          ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL", "Quote"],
+          [
+            ["ShiftLeft", 1.5],
+            "KeyZ",
+            "KeyX",
+            "KeyC",
+            "KeyV",
+            "KeyB",
+            "KeyN",
+            "KeyM",
+            ["Backspace", 1.5]
+          ],
+          [["other", 1.5], "Comma", ["Space", 4.5], "Period", ["Enter", 2]]
+        ]
+      ]
+    },
+    {
+      name: "other",
+      label: "ESC f0\n← →",
+      blocks: [
+        [
+          ["Escape", "Minus", "Equal", "Backquote", "BracketLeft", "BracketRight"],
+          [["Tab", 1.5], "Semicolon", "Backslash", "Slash", ["Delete", 1.5]],
+          [
+            ["CapsLock", 2],
+            ["ControlLeft", 2],
+            ["AltLeft", 2]
+          ],
+          [
+            ["ShiftLeft", 3],
+            ["NumpadEnter", 3]
+          ],
+          [
+            ["letters", 2],
+            ["Backspace", 2],
+            ["Enter", 2]
+          ]
+        ],
+        [
+          ["Numpad7", "Numpad8", "Numpad9"],
+          ["Numpad4", "Numpad5", "Numpad6"],
+          ["Numpad1", "Numpad2", "Numpad3"],
+          ["Numpad0", "ArrowUp", "NumpadDecimal"],
+          ["ArrowLeft", "ArrowDown", "ArrowRight"]
+        ]
+      ]
+    }
+  ],
+  pads: [
+    {
+      name: "The cursor keys, COPY and SPACE",
+      up: "ArrowUp",
+      down: "ArrowDown",
+      left: "ArrowLeft",
+      right: "ArrowRight",
+      fire: ["AltLeft", "Space"]
+    },
+    {
+      name: "Q A O P and SPACE",
+      up: "KeyQ",
+      down: "KeyA",
+      left: "KeyO",
+      right: "KeyP",
+      fire: ["Space"]
+    }
+  ],
+  places: {},
+  words: {
+    languages: ["en", "es", "de"],
+    typed: [
+      { word: 'RUN"', keys: ["KeyR", "KeyU", "KeyN", ["ShiftLeft", "Digit2"]] },
+      { word: "CAT", keys: ["KeyC", "KeyA", "KeyT"] },
+      { word: "LIST", keys: ["KeyL", "KeyI", "KeyS", "KeyT"] },
+      { word: "|CPM", keys: [["ShiftLeft", "Backquote"], "KeyC", "KeyP", "KeyM"] }
+    ]
+  },
+  named: {
+    Escape: "ESC",
+    Backspace: "DEL",
+    Delete: "CLR",
+    AltLeft: "COPY",
+    Tab: "TAB",
+    CapsLock: "CAPS LOCK",
+    Enter: "RETURN",
+    NumpadEnter: "ENTER",
+    ShiftLeft: "SHIFT",
+    ControlLeft: "CONTROL",
+    Space: "SPACE",
+    ArrowUp: "Cursor up",
+    ArrowDown: "Cursor down",
+    ArrowLeft: "Cursor left",
+    ArrowRight: "Cursor right",
+    Numpad0: "f0",
+    Numpad1: "f1",
+    Numpad2: "f2",
+    Numpad3: "f3",
+    Numpad4: "f4",
+    Numpad5: "f5",
+    Numpad6: "f6",
+    Numpad7: "f7",
+    Numpad8: "f8",
+    Numpad9: "f9",
+    NumpadDecimal: "The small full stop",
+    Minus: "-",
+    Equal: "↑",
+    Backquote: "@",
+    BracketLeft: "[",
+    BracketRight: "]",
+    Semicolon: ";",
+    Quote: ":",
+    Backslash: "\\",
+    Slash: "/",
+    Comma: ",",
+    Period: "."
+  }
+}
+
+export { KEY_GUIDE, KEY_MATRIX, TAPPING }

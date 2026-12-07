@@ -55,6 +55,8 @@ uint32_t desk_run_until_retrace(uint32_t limit) { return standing.run(limit); }
    it. */
 uint32_t desk_rgb(uint8_t sample) { return standing.rgb(sample); }
 
+uint8_t desk_peek(uint16_t address) { return standing.peek(address); }
+
 void desk_press(uint8_t key) { keyboard_press(standing.keyboard, key); }
 
 void desk_release(uint8_t key) { keyboard_release(standing.keyboard, key); }

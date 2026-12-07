@@ -271,6 +271,10 @@ export default class Desk {
     this.#amplifier = new Amplifier(machine)
   }
 
+  get keyPrints() {
+    return this.#computer.keyPrints()
+  }
+
   // Whether what the machine sounds is heard.
   get heard() {
     return this.#amplifier.on

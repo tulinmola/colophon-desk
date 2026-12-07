@@ -32,6 +32,8 @@ typedef struct {
      in tenths of a millivolt. */
   void (*sound)(int32_t levels[DESK_SOUND_CHANNELS]);
   uint32_t (*rgb)(uint8_t sample); /* one sample, as 0xRRGGBB */
+  /* A byte as the processor would read it there now. */
+  uint8_t (*peek)(uint16_t address);
   keyboard_t *keyboard;
   uint8_t keyboard_lines;
   uint16_t framebuffer_width;

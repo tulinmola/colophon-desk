@@ -1,4 +1,4 @@
-import { KEY_GUIDE, KEY_MATRIX } from "./cpc_keys"
+import { KEY_GUIDE, KEY_MATRIX, TAPPING } from "./cpc_keys"
 import Machine from "./machine"
 import createModule from "./module"
 import fetchFirmware from "./firmware"
@@ -91,6 +91,7 @@ const TEXT = new TextDecoder()
 export default class Cpc extends Machine {
   keyMatrix = KEY_MATRIX
   keyGuide = KEY_GUIDE
+  tapping = TAPPING
 
   // CONTROL is a key it reads, and a chord holding it is sent on with the
   // page's own default left alone.

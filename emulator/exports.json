@@ -22,6 +22,7 @@
   "_desk_keyboard_lines",
   "_desk_listen",
   "_desk_make_resampler",
+  "_desk_peek",
   "_desk_press",
   "_desk_release",
   "_desk_release_all",

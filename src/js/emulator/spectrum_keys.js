@@ -107,4 +107,201 @@ const KEY_GUIDE = {
   shifts: { ShiftLeft: "CAPS SHIFT", ControlLeft: "SYMBOL SHIFT" }
 }
 
-export { KEY_GUIDE, KEY_MATRIX, PLUS2_KEY_MATRIX }
+// Where a finger finds the 48K's keys on a phone held upright, by the names
+// above: all forty, in their own four rows of ten. The pads are keys a game
+// commonly reads, the arrows being printed over 5 to 8; the word is typed key
+// by key where a keyword comes next. Extended mode "occurs after both shift
+// keys are pressed together" [A], ZX Spectrum BASIC Programming, chapter 1:
+// https://worldofspectrum.org/ZXBasicManual/zxmanchap1.html, so the two shifts
+// tapped one after the other go up together, as Spectacol lets them go [C]:
+// https://github.com/bog-dan-ro/spectacol/blob/6e3d7dfec6/src/qml/OnScreen48Keyboard.qml
+const TAPPING = {
+  shiftsTogether: true,
+  panels: [
+    {
+      name: "keys",
+      blocks: [
+        [
+          [
+            "Digit1",
+            "Digit2",
+            "Digit3",
+            "Digit4",
+            "Digit5",
+            "Digit6",
+            "Digit7",
+            "Digit8",
+            "Digit9",
+            "Digit0"
+          ],
+          ["KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP"],
+          ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL", "Enter"],
+          [
+            "ShiftLeft",
+            "KeyZ",
+            "KeyX",
+            "KeyC",
+            "KeyV",
+            "KeyB",
+            "KeyN",
+            "KeyM",
+            "ControlLeft",
+            "Space"
+          ]
+        ]
+      ]
+    }
+  ],
+  pads: [
+    {
+      name: "Q A O P and SPACE",
+      up: "KeyQ",
+      down: "KeyA",
+      left: "KeyO",
+      right: "KeyP",
+      fire: ["Space"]
+    },
+    {
+      name: "5 6 7 8 and 0",
+      up: "Digit7",
+      down: "Digit6",
+      left: "Digit5",
+      right: "Digit8",
+      fire: ["Digit0"]
+    }
+  ],
+  places: {},
+  words: {
+    languages: ["en"],
+    typed: [
+      {
+        word: 'LOAD ""',
+        cursor: "K",
+        keys: ["KeyJ", ["ControlLeft", "KeyP"], ["ControlLeft", "KeyP"]]
+      }
+    ]
+  },
+  named: {
+    ShiftLeft: "CAPS SHIFT",
+    ControlLeft: "SYMBOL SHIFT",
+    Enter: "ENTER",
+    Space: "BREAK SPACE"
+  }
+}
+
+// The +2's own keys a browser has no name for, by the places they close, as
+// its other added keys above [A].
+const PLUS2_OWN_KEYS = {
+  Edit: [{ key: keyAt(3, 0), shift: CAPS_SHIFT }],
+  CapsLock: [{ key: keyAt(3, 1), shift: CAPS_SHIFT }],
+  TrueVideo: [{ key: keyAt(3, 2), shift: CAPS_SHIFT }],
+  InvVideo: [{ key: keyAt(3, 3), shift: CAPS_SHIFT }],
+  Graph: [{ key: keyAt(4, 1), shift: CAPS_SHIFT }],
+  ExtendMode: [{ key: SYMBOL_SHIFT, shift: CAPS_SHIFT }],
+  Break: [{ key: keyAt(7, 0), shift: CAPS_SHIFT }]
+}
+
+// The +2's forty, and its own keys beside them. Its manual says games use its
+// JOYSTICK 1 socket, wired "to work exactly like the Interface Two", chapter
+// 10, page 197: https://archive.org/details/sinclair-zx-spectrum-plus-2-manual,
+// whose joystick 1 is 6 to 0, in turn left, right, down, up and fire:
+// https://spectrumcomputing.co.uk/pub/sinclair/hardware-info/z/ZXInterface2_Manual.html
+const PLUS2_TAPPING = {
+  shiftsTogether: true,
+  panels: [
+    {
+      name: "keys",
+      label: "Q W E",
+      blocks: [
+        [
+          ...TAPPING.panels[0].blocks[0].slice(0, 3),
+          [
+            ["ShiftLeft", 1.5],
+            "KeyZ",
+            "KeyX",
+            "KeyC",
+            "KeyV",
+            "KeyB",
+            "KeyN",
+            "KeyM",
+            ["ControlLeft", 1.5]
+          ],
+          [["own", 2], "Comma", ["Space", 4], "Period", ["Backspace", 2]]
+        ]
+      ]
+    },
+    {
+      name: "own",
+      label: "EDIT\n← →",
+      blocks: [
+        [
+          [
+            ["TrueVideo", 2],
+            ["InvVideo", 2],
+            ["Edit", 2],
+            ["CapsLock", 2],
+            ["Graph", 2]
+          ],
+          [
+            ["ExtendMode", 2],
+            ["Break", 2],
+            ["Semicolon", 2],
+            ["Quote", 2],
+            ["Backspace", 2]
+          ],
+          [
+            ["ArrowLeft", 2.5],
+            ["ArrowDown", 2.5],
+            ["ArrowUp", 2.5],
+            ["ArrowRight", 2.5]
+          ],
+          [
+            ["ShiftLeft", 2.5],
+            ["ControlLeft", 2.5],
+            ["Comma", 2.5],
+            ["Period", 2.5]
+          ],
+          [
+            ["keys", 2],
+            ["Space", 6],
+            ["Enter", 2]
+          ]
+        ]
+      ]
+    }
+  ],
+  pads: [
+    {
+      name: "6 7 8 9 and 0, as JOYSTICK 1",
+      up: "Digit9",
+      down: "Digit8",
+      left: "Digit6",
+      right: "Digit7",
+      fire: ["Digit0"]
+    },
+    TAPPING.pads[0]
+  ],
+  words: { languages: [], typed: [] },
+  places: PLUS2_OWN_KEYS,
+  named: {
+    ...TAPPING.named,
+    Backspace: "DELETE",
+    Semicolon: ";",
+    Quote: '"',
+    Comma: ",",
+    Period: ".",
+    ArrowLeft: "Cursor left",
+    ArrowDown: "Cursor down",
+    ArrowUp: "Cursor up",
+    ArrowRight: "Cursor right",
+    Edit: "EDIT",
+    CapsLock: "CAPS LOCK",
+    TrueVideo: "TRUE VIDEO",
+    InvVideo: "INV VIDEO",
+    Graph: "GRAPH",
+    ExtendMode: "EXTEND MODE",
+    Break: "BREAK"
+  }
+}
+
+export { CAPS_SHIFT, KEY_GUIDE, KEY_MATRIX, PLUS2_KEY_MATRIX, PLUS2_TAPPING, SYMBOL_SHIFT, TAPPING }
