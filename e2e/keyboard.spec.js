@@ -184,7 +184,7 @@ test("a phone turned for a game presses the key its pad leans to", async functio
   await keysUp(page, { held: TURNED })
   await page
     .locator("colophon-keyboard select[name='pads']")
-    .selectOption({ label: "Q A O P and SPACE" })
+    .selectOption({ label: "O P Q A and SPACE" })
   await page.locator("colophon-desk-controls").focus()
 
   const cross = page.locator("colophon-keyboard .cross"),

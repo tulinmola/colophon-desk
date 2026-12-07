@@ -223,7 +223,7 @@ const TAPPING = {
       fire: ["AltLeft", "Space"]
     },
     {
-      name: "Q A O P and SPACE",
+      name: "O P Q A and SPACE",
       up: "KeyQ",
       down: "KeyA",
       left: "KeyO",

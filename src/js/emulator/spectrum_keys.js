@@ -154,7 +154,7 @@ const TAPPING = {
   ],
   pads: [
     {
-      name: "Q A O P and SPACE",
+      name: "O P Q A and SPACE",
       up: "KeyQ",
       down: "KeyA",
       left: "KeyO",
