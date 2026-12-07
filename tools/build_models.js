@@ -24,6 +24,7 @@ import { buildSoundOnSoundC15 } from "./models/sound_on_sound_c15.js"
 import { buildSpectrum48 } from "./models/spectrum48.js"
 import { buildSpectrumPlus2 } from "./models/spectrumplus2.js"
 import { buildUk1400 } from "./models/uk1400.js"
+import carryLight from "./screen_light.js"
 import { fileURLToPath } from "node:url"
 import opencascade from "replicad-opencascadejs"
 import { setOC } from "replicad"
@@ -32,6 +33,7 @@ const KERNEL_WASM_URL = import.meta.resolve("replicad-opencascadejs/wasm"),
   KERNEL_WASM = fileURLToPath(KERNEL_WASM_URL),
   ROOT = resolve(import.meta.dirname, ".."),
   MODELS_DIR = resolve(ROOT, "src/assets/models"),
+  LIGHT_DIR = resolve(ROOT, "src/assets/light"),
   TEXTURES_DIR = resolve(ROOT, "src/assets/textures"),
   FONTS_DIR = resolve(ROOT, "tools/fonts")
 
@@ -416,11 +418,21 @@ async function writeModel(name, { tessellation, parts, prints }) {
     scene.addChild(node)
   }
 
-  const path = resolve(MODELS_DIR, `${name}.glb`),
-    io = new NodeIO().registerExtensions([EXTMeshGPUInstancing])
+  const light = carryLight(document),
+    path = resolve(MODELS_DIR, `${name}.glb`),
+    io = new NodeIO().registerExtensions([EXTMeshGPUInstancing]),
+    lit = light != null
 
   await io.write(path, document)
   console.log(`==> Wrote ${relative(ROOT, path)}`)
+
+  if (lit) {
+    const lightPath = resolve(LIGHT_DIR, `${name}.bin`)
+
+    mkdirSync(LIGHT_DIR, { recursive: true })
+    writeFileSync(lightPath, light)
+    console.log(`==> Wrote ${relative(ROOT, lightPath)}`)
+  }
 }
 
 const oc = await opencascade({ locateFile: () => KERNEL_WASM })

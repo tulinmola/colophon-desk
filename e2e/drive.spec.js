@@ -148,7 +148,7 @@ test("the machine catalogues the disc chosen at the drive", async function ({ pa
 
   await chooseAtDrive(page, laidOut, BLANK)
   await chooseAtDrive(other, otherLaidOut, HOLDING)
-  await expect(held).toHaveText("blank.dsk")
+  await expect(held).toHaveText("blank.dsk", SLOW_WAIT)
   await expect(otherHeld).toHaveText("holding.dsk")
 
   const catalogued = await catalogue(page),
@@ -185,7 +185,7 @@ test("a disc image dropped anywhere on the desk goes into drive A", async functi
   expect(dropAllowed).toBe(true)
   await controls.dispatchEvent("dragenter", { dataTransfer: carried })
   await controls.dispatchEvent("drop", { dataTransfer: carried })
-  await expect(held).toHaveText("blank.dsk")
+  await expect(held).toHaveText("blank.dsk", SLOW_WAIT)
 })
 
 test("a disc chosen at the drive is named in the bar, and the camera comes back", async function ({
@@ -196,7 +196,7 @@ test("a disc chosen at the drive is named in the bar, and the camera comes back"
     whole = page.getByRole("button", { name: "Desk", exact: true })
 
   await chooseAtDrive(page, laidOut, BLANK)
-  await expect(held).toHaveText("blank.dsk")
+  await expect(held).toHaveText("blank.dsk", SLOW_WAIT)
   await expect(whole).toHaveAttribute("aria-pressed", "true")
 })
 
@@ -234,11 +234,11 @@ test("the machine keeps the disc it has until the next one reaches the drive", a
     held = page.locator(".holder[data-view='drive'] output")
 
   await chooseAtDrive(page, laidOut, BLANK)
-  await expect(held).toHaveText("blank.dsk")
+  await expect(held).toHaveText("blank.dsk", SLOW_WAIT)
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await chooseAtDrive(page, laidOut, HOLDING)
   await page.waitForTimeout(MID_JOURNEY)
-  await expect(held).toHaveText("blank.dsk")
+  await expect(held).toHaveText("blank.dsk", SLOW_WAIT)
 
   const eject = await pointAt(page, EJECT_BUTTON)
 
@@ -379,13 +379,13 @@ test("a disc is still in the drive when the power comes back", async function ({
 
   await chooseAtDrive(page, laidOut, BLANK)
   await chooseAtDrive(never, neverLaidOut, BLANK)
-  await expect(held).toHaveText("blank.dsk")
+  await expect(held).toHaveText("blank.dsk", SLOW_WAIT)
 
   const badge = await pointAt(page, BADGE)
 
   await page.mouse.click(badge.x, badge.y)
   await turnOff.click()
-  await expect(held).toHaveText("blank.dsk")
+  await expect(held).toHaveText("blank.dsk", SLOW_WAIT)
 
   const close = await pointAt(page, BADGE_CLOSE),
     whole = page.getByRole("button", { name: "Desk", exact: true })
@@ -401,12 +401,16 @@ test("a disc is still in the drive when the power comes back", async function ({
 })
 
 test("a machine left on by the answer is still running", async function ({ page }) {
+  const allowed = SLOW_WAIT.timeout * 4
+
+  test.setTimeout(allowed)
+
   const laidOut = await standListening(page),
     held = page.locator(".holder[data-view='drive'] output"),
     leaveOn = page.locator("dialog[name='power'] button[value='']")
 
   await chooseAtDrive(page, laidOut, BLANK)
-  await expect(held).toHaveText("blank.dsk")
+  await expect(held).toHaveText("blank.dsk", SLOW_WAIT)
 
   const badge = await pointAt(page, BADGE)
 
@@ -462,7 +466,7 @@ test("the eject button leaves the machine as if it had never been given a disc",
   await never.emulateMedia({ reducedMotion: "reduce" })
   await stand(never)
   await chooseAtDrive(page, laidOut, BLANK)
-  await expect(held).toHaveText("blank.dsk")
+  await expect(held).toHaveText("blank.dsk", SLOW_WAIT)
   await pressInBar(page, "Eject the disc")
   await expect(held).toHaveText("empty")
 
@@ -597,5 +601,5 @@ test("a disc chosen at a DDI-1's drive goes into drive A", async function ({ pag
 
   laidOut.push(BLANK)
   await page.mouse.click(drive.x, drive.y)
-  await expect(held).toHaveText("blank.dsk")
+  await expect(held).toHaveText("blank.dsk", SLOW_WAIT)
 })

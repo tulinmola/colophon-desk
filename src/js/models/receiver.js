@@ -236,6 +236,7 @@ function lumaTaps(rate) {
 // two lines, and the three matrixed back for the tube, as light.
 export default class Receiver {
   node
+  columns
   lines
   settings
 
@@ -354,6 +355,7 @@ export default class Receiver {
     }
 
     this.node = node
+    this.columns = columns
     this.lines = lines
     this.settings = {
       picture: new Knob(PICTURE, turned(picture)),

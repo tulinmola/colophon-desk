@@ -100,6 +100,13 @@ class OptionsElement extends Element {
             <input name="keyTravel" type="range" min="0" max="6" step="0.1" />
           </label>
         </fieldset>
+        <fieldset>
+          <legend>The plastic</legend>
+          <label>
+            Roughness<output aria-hidden="true"></output>
+            <input name="plasticRoughness" type="range" min="0.1" max="1" step="0.01" />
+          </label>
+        </fieldset>
         <div class="actions">
           <button type="reset">Back to the desk's guesses</button>
           <button type="button" name="direct">Direct phosphor light</button>

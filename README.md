@@ -14,7 +14,7 @@ Node and npm build the site and check it. Compiling the machine it runs wants Em
 npm install
 npm start              # serve the line-up, the set-up and the desk switched on, and the element alone at /desk.html
 npm run build          # write the site to dist/
-npm run models:build   # write the models and their prints to src/assets/
+npm run models:build   # write the models, their prints and their screens' light to src/assets/
 npm run emulator:build # compile the machine and this host into src/js/vendor/
 npm run check          # formatting and linting
 ```
@@ -39,7 +39,7 @@ npm run perf     # the generated fragment shader, against its recorded cost
 
 Pushing to `main` checks the site, builds it and publishes it to GitHub Pages at [desk.colophon-project.com](https://desk.colophon-project.com/).
 
-The models, their prints and the machine's module go out as they were committed: the workflow runs neither `npm run models:build` nor `npm run emulator:build`.
+The models, their prints, their screens' light and the machine's module go out as they were committed: the workflow runs neither `npm run models:build` nor `npm run emulator:build`.
 
 ## Sources
 
@@ -109,6 +109,7 @@ Every figure is cited at the line that uses it. This is the other view: what the
 - CPCWiki's scans of the German board, [from above](https://oldwiki.cpcwiki.eu/imgs/7/73/CPC6128_PCB_Top_%28Z70290_MC0026B%29.jpg) and [from below](https://oldwiki.cpcwiki.eu/imgs/7/79/CPC6128_PCB_Bottom_%28Z70290_MC0023D%29.jpg) — where its receptacles stand on its edge, and its tabs bare of fingers.
 - [Fujikura's 57LE drawing](https://www.connector.fujikura.com/English/products/rectangular/57LE/57LE_ENG.pdf) — a 57-series receptacle's flange, screws and shell, which the German 6128's receptacles are drawn to.
 - [Two UK 6128s at Retrosystems 2010](<https://commons.wikimedia.org/wiki/File:Amstrad_CPC-6128_(monochrome_and_colour)_-_Retrosystems_2010.jpg>) on Wikimedia Commons — the UK's 12V leads, dark where others are grey.
+- [A Schneider 6128 before a GT65](https://commons.wikimedia.org/wiki/File:Schneider_CPC6128_with_green_monitor_GT65,_Wikipedia_logo.jpg) and [a 464 before a CTM640 at Évreux](<https://commons.wikimedia.org/wiki/File:Amstrad_CPC_464_et_moniteur_couleur_CTM_640_(26527817432).jpg>) on Wikimedia Commons — the cases' plastic holding a screen as a broad soft sheen head-on and nearly as a mirror at a grazing angle: a satin moulding.
 - [Planet Sinclair](https://rk.nvg.ntnu.no/sinclair/computers/zxspectrum/spec_technical.htm) — Sinclair's 1982 leaflet transcribed: the Spectrum's 233 × 144 × 30.
 - [Personal Computer World, June 1982](https://www.tebbo.com/archive/pw8206.htm) — the same size, measured on a production prototype.
 - [The Bibliothèque nationale's Spectrum](<https://commons.wikimedia.org/wiki/File:Collection_Charles_Cros._Micro-ordinateurs_(m%C3%A9dia_-_multim%C3%A9dias)._Micro-ordinateurs_Sinclair_-_ZX_Spectrum._Micro-ordinateur_Sinclair_ZX_Spectrum,_n%C2%B0_de_s%C3%A9rie_022-007502_-_btv1b55013033m_(05_of_43).jpg>) — public-domain studio photographs of one 48K from above, in front, behind and at its ends, the case and its openings measured from, and its power supply beside it, measured by it.
@@ -260,6 +261,10 @@ Every figure is cited at the line that uses it. This is the other view: what the
 
 - glTF 2.0, [its units](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#coordinate-system-and-units) and [its images](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#images) — metres with y up and the front toward +z, and a texture's first row at the top.
 - [EXT_mesh_gpu_instancing](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_mesh_gpu_instancing) — how an instance carries its turn.
+- [Arvo's notes on area lights](https://www.cs.cornell.edu/courses/cs6630/2020fa/notes/09area-lights.pdf) — Lambert's polygon formula in its vector form, by which the builder works how much of a screen's light reaches each point before its glass.
+- [Heitz, Dupuy, Hill and Neubelt's Linearly Transformed Cosines](https://eheitzresearch.wordpress.com/415-2/) — a polygon cut to a surface's horizon, as each facet of the glass is cut.
+- [Hill and Heitz, _Real-Time Area Lighting: a Journey from Research to Production_](https://www.advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf) — a light coloured by a texture read through its mip chain, as the screen's light is coloured by its picture.
+- three.js's [`unwrapUVs`](https://github.com/mrdoob/three.js/blob/r187/examples/jsm/utils/unwrapUVs.js) and [`LightMapper`](https://github.com/mrdoob/three.js/blob/r187/examples/jsm/lighting/LightMapper.js) — a display's parts laid out in one atlas, and the gutters between them filled from their neighbours.
 - [three.js `TextureNode.grad`](https://threejs.org/docs/pages/TextureNode.html#grad) — why snapped rows need unsnapped gradients.
 
 ## License

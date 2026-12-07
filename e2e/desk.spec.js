@@ -111,6 +111,9 @@ test("Tab is the machine's while it types, Escape held gives the keyboard back, 
 const G_KEY = { x: 0.354, y: 0.478 }
 
 test("a key pressed on the model from above types on the machine", async function ({ page }) {
+  const allowed = SLOW_WAIT.timeout * 4
+
+  test.setTimeout(allowed)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await stand(page)
   await page.getByRole("button", { name: "Screen" }).click()

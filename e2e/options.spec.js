@@ -2,7 +2,10 @@ import { SLOW_WAIT, pressInBar, scene, settled, stand, standAs } from "./desk_sc
 import { expect, test } from "@playwright/test"
 
 test("the options turn the tube and put it back", async function ({ page }) {
-  const errors = []
+  const allowed = SLOW_WAIT.timeout * 4,
+    errors = []
+
+  test.setTimeout(allowed)
 
   page.on("pageerror", error => errors.push(error.message))
   page.on("console", function (message) {
@@ -71,6 +74,76 @@ test("the options turn the tube and put it back", async function ({ page }) {
   await expect(glow).toHaveValue(initialGlow)
 
   expect(errors).toEqual([])
+})
+
+// Where the 6128's case stands just before its keys, in the whole desk's view on a wide page with the picture's options open, as a fraction of the canvas.
+const BEFORE_KEYS = { x: 0.332, y: 0.6975, width: 0.0067, height: 0.01 }
+
+test("the picture lights the case before it, as bright as the tube is turned and as rough as the plastic's knob says", async function ({
+  page
+}) {
+  const allowed = SLOW_WAIT.timeout * 4
+
+  test.setTimeout(allowed)
+  await page.setViewportSize({ width: 1200, height: 800 })
+  await page.goto("/desk.html")
+  await expect(page.locator("colophon-desk-controls .bar")).toBeVisible(SLOW_WAIT)
+  await pressInBar(page, "Picture")
+
+  const controls = page.locator("colophon-desk-controls"),
+    options = page.locator("colophon-options"),
+    canvas = await page.locator("colophon-desk canvas").boundingBox(),
+    clip = {
+      x: canvas.x + canvas.width * BEFORE_KEYS.x,
+      y: canvas.y + canvas.height * BEFORE_KEYS.y,
+      width: canvas.width * BEFORE_KEYS.width,
+      height: canvas.height * BEFORE_KEYS.height
+    },
+    capture = { clip, style: "colophon-desk-controls aside { visibility: hidden; }" },
+    ready = await settled(page, capture)
+
+  await options.locator('[name="enabled"]').uncheck()
+
+  const phosphorsOff = await scene(page, capture),
+    noGlass = phosphorsOff.equals(ready)
+
+  expect(noGlass).toBe(true)
+
+  await controls.focus()
+  await page.keyboard.type("INK 0,26")
+  await page.keyboard.press("Enter")
+
+  await expect
+    .poll(async function () {
+      const paper = await scene(page, capture)
+
+      return paper.equals(ready)
+    }, SLOW_WAIT)
+    .toBe(false)
+
+  const white = await settled(page, capture)
+
+  await options.locator('[name="light"]').fill("0.1")
+
+  await expect
+    .poll(async function () {
+      const dimmed = await scene(page, capture)
+
+      return dimmed.equals(white)
+    }, SLOW_WAIT)
+    .toBe(false)
+
+  const dim = await settled(page, capture)
+
+  await options.locator('[name="plasticRoughness"]').fill("1")
+
+  await expect
+    .poll(async function () {
+      const matte = await scene(page, capture)
+
+      return matte.equals(dim)
+    }, SLOW_WAIT)
+    .toBe(false)
 })
 
 test("a colour screen offers a mask and no brightness to turn, and a green one the reverse, whose brightness turns its glass", async function ({

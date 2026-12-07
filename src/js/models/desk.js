@@ -7,11 +7,13 @@ import Cassette from "./cassette"
 import Datacorder from "./datacorder"
 import Disc from "./disc"
 import GlassTop from "./glass_top"
+import Knob from "../knob"
 import Lm1889 from "./lm1889"
 import Model from "./model"
 import Modulator from "./modulator"
 import PIECES from "../pieces"
 import Receiver from "./receiver"
+import ScreenLight from "./screen_light"
 import Tea2000 from "./tea2000"
 import { arrange } from "./arrangement"
 import boundsOf from "./bounds_of"
@@ -33,6 +35,42 @@ const FIRMWARE = "the firmware",
 
 // No source here gives the colour of a lamp alight, and the lenses were sampled with the computer standing off, so a lamp glowing in its lens's own hue, and how brightly, are both guesses.
 const LAMP_GLOW = 1
+
+// No gloss was ever measured on these machines' plastic. Photographed, it shows a screen as a broad soft sheen head-on, on a 6128 before a GT65 [E]: https://commons.wikimedia.org/wiki/File:Schneider_CPC6128_with_green_monitor_GT65,_Wikipedia_logo.jpg, and nearly as a mirror at a grazing angle, on a CTM640's side [E]: https://commons.wikimedia.org/wiki/File:Amstrad_CPC_464_et_moniteur_couleur_CTM_640_(26527817432).jpg, a satin moulding; how rough it is drawn was chosen by eye, and is a guess.
+const PLASTIC_ROUGHNESS = 0.49
+
+// The plastics the desk stands, as matte as the builder leaves them, opaque
+// and unprinted: the cases, the keycaps, the leads and the counter's wheels.
+function plasticsOf(scene) {
+  const plastics = new Set()
+
+  scene.traverse(function (part) {
+    const { material } = part,
+      surface = part.isMesh && material.isMeshStandardMaterial,
+      matte = surface && material.roughness == 1,
+      plain = matte && !material.transparent && material.map == null
+
+    if (plain) {
+      plastics.add(material)
+    }
+  })
+
+  return plastics
+}
+
+// A knob over how rough the plastics given are drawn, turned to the figure
+// given.
+function roughnessOf(plastics, figure) {
+  const knob = new Knob(figure, function (value) {
+    for (const plastic of plastics) {
+      plastic.roughness = value
+    }
+  })
+
+  knob.value = figure
+
+  return knob
+}
 
 // A lamp's lens glows in its own hue, as brightly as given.
 function lit(lens, glow) {
@@ -109,6 +147,7 @@ export default class Desk {
   #pieces = []
   #powerLens = null
   #rig = new CameraRig()
+  #screenLight
 
   // Between the machine and a television: the encoder that puts its picture
   // on the aerial and the set's receiver, or nothing before a monitor.
@@ -129,8 +168,9 @@ export default class Desk {
   // joystick, each named as its model is; a computer with no aerial output of its own stands
   // before a television with its modulator, and one with a power supply of its
   // own stands with it whatever else is chosen. The machine, every model and
-  // the hand its media are labelled in are the things the tally given counts.
-  // It runs a computer before a display it is offered with.
+  // the hand its media are labelled in are the things the tally given counts,
+  // and the light its display throws. It runs a computer before a display it
+  // is offered with, at night.
   async load({ computer, language, pieces }, { anisotropy, studio, tally }) {
     const { monitor, television, drive } = pieces,
       both = monitor != null && television != null,
@@ -172,9 +212,10 @@ export default class Desk {
         Model.load(computer, { anisotropy, keys: holding, language, tally }),
         Promise.all(loadingPieces),
         loadingDisc,
-        loadingCassette
+        loadingCassette,
+        ScreenLight.load(display, { tally })
       ],
-      [machine, model, models, disc, cassette] = await Promise.all(loading),
+      [machine, model, models, disc, cassette, carried] = await Promise.all(loading),
       byKind = {}
 
     for (const [index, kind] of kinds.entries()) {
@@ -187,14 +228,14 @@ export default class Desk {
         displayKind,
         anisotropy
       }),
-      screen = byKind[displayKind].showPicture(shown),
+      displayed = byKind[displayKind],
+      screen = displayed.showPicture(shown),
       holder = byKind.drive ?? model
 
     arrange(model, byKind)
     this.#computer = model
     this.machine = machine
     this.title = known.title
-    this.settings = { ...screen.settings, ...model.keyboard }
     this.displayKind = displayKind
     this.#name = computer
     this.#pieces = models
@@ -210,7 +251,14 @@ export default class Desk {
     }
 
     this.#layGlass()
-    studio.light(this.scene)
+    displayed.updateMatrixWorld(true)
+    this.#screenLight = new ScreenLight(carried, displayed, shown, screen)
+    studio.lightAtNight(this.scene, this.#screenLight)
+
+    const plastics = plasticsOf(this.scene),
+      plasticRoughness = roughnessOf(plastics, PLASTIC_ROUGHNESS)
+
+    this.settings = { ...screen.settings, ...model.keyboard, plasticRoughness }
     this.#rig.use({
       computer: model,
       display: byKind[displayKind],
@@ -312,6 +360,7 @@ export default class Desk {
     this.disc?.dispose()
     this.datacorder?.dispose()
     this.#glass.dispose()
+    this.#screenLight.dispose()
 
     for (const piece of this.#pieces) {
       piece.dispose()

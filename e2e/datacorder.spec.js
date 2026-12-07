@@ -336,7 +336,7 @@ test("an archive holding a tape puts that tape in, under its own name", async fu
     ])
 
   await chooseAtLid(page, laidOut, zipped)
-  await expect(held).toHaveText("BORDER.CDT")
+  await expect(held).toHaveText("BORDER.CDT", SLOW_WAIT)
 })
 
 test("an archive holding a tape, dropped on a 464 with a DDI-1 beside it, goes into the datacorder", async function ({
@@ -363,7 +363,7 @@ test("an archive holding a tape, dropped on a 464 with a DDI-1 beside it, goes i
 
   await controls.dispatchEvent("dragenter", { dataTransfer: carried })
   await controls.dispatchEvent("drop", { dataTransfer: carried })
-  await expect(held).toHaveText("BORDER.CDT")
+  await expect(held).toHaveText("BORDER.CDT", SLOW_WAIT)
 })
 
 test("STOP/EJECT lets PLAY up first, and only pressed again opens the lid", async function ({

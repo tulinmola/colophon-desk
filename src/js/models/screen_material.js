@@ -9,7 +9,20 @@ import {
   Vector2,
   Vector3
 } from "three/webgpu"
-import { Fn, If, dFdx, dFdy, float, fwidth, mix, uniform, uv, vec2, vec3 } from "three/tsl"
+import {
+  Fn,
+  If,
+  dFdx,
+  dFdy,
+  float,
+  fwidth,
+  mix,
+  renderGroup,
+  uniform,
+  uv,
+  vec2,
+  vec3
+} from "three/tsl"
 import Knob from "../knob"
 
 // Trial slot fill; the CTM644 slot proportions remain unmeasured.
@@ -464,8 +477,10 @@ const TUBES = {
 
 export default class ScreenMaterial extends MeshBasicNodeMaterial {
   settings
+  #placing
 
   // The figures below, and the tubes' figures not cited above, are trial settings tuned by eye, not measured properties.
+  // The picture's size and place and the tube's light are read by whatever the screen lights as well as by the glass, so they are shared uniforms: three updates a plain material's own uniforms only when that material changes.
   constructor(geometry, picture, type) {
     super()
 
@@ -479,20 +494,23 @@ export default class ScreenMaterial extends MeshBasicNodeMaterial {
         glowRadius: uniform(0.2),
         glow: uniform(0.35),
         compensation: uniform(1),
-        pictureWidth: uniform(1),
-        pictureHeight: uniform(1),
-        pictureX: uniform(0),
-        pictureY: uniform(0),
-        light: uniform(0.55),
+        pictureWidth: uniform(1).setGroup(renderGroup),
+        pictureHeight: uniform(1).setGroup(renderGroup),
+        pictureX: uniform(0).setGroup(renderGroup),
+        pictureY: uniform(0).setGroup(renderGroup),
+        light: uniform(0.63).setGroup(renderGroup),
         enabled: uniform(1)
       },
       centre = vec2(surface.centre),
       scale = vec2(settings.pictureWidth, settings.pictureHeight),
       offset = vec2(settings.pictureX, settings.pictureY),
-      pictureAt = at.sub(centre).sub(offset).div(scale).add(centre),
       millimetres = vec2(surface.millimetres),
       horizontalWidth = settings.excitationWidth.div(millimetres.x).div(settings.pictureWidth),
-      radius = settings.glowRadius.div(millimetres).div(scale),
+      radius = settings.glowRadius.div(millimetres).div(scale)
+
+    this.#placing = { centre, scale, offset }
+
+    const pictureAt = this.pictureAt(at),
       pictureLightAt = pictureLight(
         picture.node,
         pictureAt,
@@ -537,5 +555,13 @@ export default class ScreenMaterial extends MeshBasicNodeMaterial {
     this.settings = settings
     this.colorNode = mix(source, emitted, settings.enabled)
     this.toneMapped = false
+  }
+
+  // Where on the picture a place on the glass shows, by its uv: the picture as
+  // its knobs size and place it.
+  pictureAt(at) {
+    const { centre, scale, offset } = this.#placing
+
+    return at.sub(centre).sub(offset).div(scale).add(centre)
   }
 }

@@ -55,18 +55,18 @@ function filesLaidOut(page) {
   return laidOut
 }
 
-function scene(page) {
-  return page.screenshot(SCENE_ONLY)
+function scene(page, capture = SCENE_ONLY) {
+  return page.screenshot(capture)
 }
 
 // The machine goes on drawing its prompt after the desk stands, for longer
 // where frames are slow: each runs at most 80 ms of the machine's time.
-async function settled(page) {
+async function settled(page, capture = SCENE_ONLY) {
   let previous = null
 
   await expect
     .poll(async function () {
-      const current = await scene(page),
+      const current = await scene(page, capture),
         still = previous != null && current.equals(previous)
 
       previous = current

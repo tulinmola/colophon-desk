@@ -22,7 +22,7 @@ export default defineConfig([
       "max-lines-per-function": "off",
       "max-params": ["error", 5],
       "max-statements": "off",
-      "new-cap": ["error", { capIsNewExceptions: ["Fn", "If", "Loop"] }],
+      "new-cap": ["error", { capIsNewExceptions: ["EnvironmentBRDF", "Fn", "If", "Loop"] }],
       "no-await-in-loop": "off",
       "no-bitwise": "off",
       "no-console": "off",

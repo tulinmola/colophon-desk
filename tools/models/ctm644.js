@@ -593,7 +593,7 @@ function buildScreen() {
       front: (SWEPT_MIDDLE[1] - RASTER.rows) * PIXEL,
       rear: SWEPT_MIDDLE[1] * PIXEL
     },
-    place = [APERTURE_MIDDLE[0] + CENTRING[0], CENTRING[1], APERTURE_MIDDLE[1]]
+    place = [APERTURE_MIDDLE[0] + CENTRING[0], CENTRING[1] + GLASS_LIP, APERTURE_MIDDLE[1]]
 
   return {
     name: "screen",
