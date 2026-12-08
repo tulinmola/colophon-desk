@@ -41,6 +41,8 @@ Pushing to `main` checks the site, builds it and publishes it to GitHub Pages at
 
 The models, their prints, their screens' light and the machine's module go out as they were committed: the workflow runs neither `npm run models:build` nor `npm run emulator:build`.
 
+The documentation in `docs/` is not published by this workflow: [The Colophon Project](https://github.com/tulinmola/colophon-project) gathers it when its own site is built. [The desk](docs/index.en.md) is how a reader sets one up and works at it, and [the figures](docs/figures.en.md) how what it is drawn from is graded.
+
 ## Sources
 
 Every figure is cited at the line that uses it. This is the other view: what the desk stands on, and what each source gives it.
