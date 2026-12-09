@@ -12,14 +12,17 @@ Node and npm build the site and check it. Compiling the machine it runs wants Em
 
 ```sh
 npm install
-npm start              # serve the line-up, the set-up and the desk switched on, and the element alone at /desk.html
-npm run build          # write the site to dist/
-npm run models:build   # write the models, their prints and their screens' light to src/assets/
-npm run emulator:build # compile the machine and this host into src/js/vendor/
-npm run check          # formatting and linting
+npm start                 # serve the line-up, the set-up and the desk switched on, and the element alone at /desk.html
+npm run build             # write the site to dist/
+npm run models:build      # write the models, their prints and their screens' light to src/assets/
+npm run emulator:build    # compile the machine and this host into src/js/vendor/
+npm run screenshots:build # take the documentation's screenshots into docs/
+npm run check             # formatting and linting
 ```
 
 The built module is named for the emulator commit it came from and a digest of `emulator/`, so a change to either gives it a new name: `src/js/emulator/module.js` follows that name, and the superseded build is deleted rather than left to be picked up by mistake.
+
+`npm run screenshots:build` drives the page in Chromium, as `npm run test:e2e` does, so it wants `npm run browsers` once and the network for the firmware. Where a machine runs, it stops the page's clock and runs the machine by it, so a screenshot comes out the same to the byte from one run to the next and is rewritten only when what it shows has changed; but only on a host that draws as the one that last took them did, and a host that draws otherwise may rewrite them all.
 
 No firmware is kept here and none is served from here. The page fetches the images itself, pinned by hash and verified in the browser before the machine is booted, and keeps them in the reader's own storage — so a reader obtains their own copy, from the sources named below, exactly as anyone running the emulator's fetch script does. No software is kept here either: a disc goes into the drive, and a tape into the datacorder, from the reader's own files.
 
@@ -41,7 +44,7 @@ Pushing to `main` checks the site, builds it and publishes it to GitHub Pages at
 
 The models, their prints, their screens' light and the machine's module go out as they were committed: the workflow runs neither `npm run models:build` nor `npm run emulator:build`.
 
-The documentation in `docs/` is not published by this workflow: [The Colophon Project](https://github.com/tulinmola/colophon-project) gathers it when its own site is built. [The desk](docs/index.en.md) is how a reader sets one up and works at it, and [the figures](docs/figures.en.md) how what it is drawn from is graded.
+The documentation in `docs/` is not published by this workflow: [The Colophon Project](https://github.com/tulinmola/colophon-project) gathers it when its own site is built. [The desk](docs/index.en.md) is how a reader sets one up and works at it, and [the figures](docs/figures/index.en.md) how what it is drawn from is graded.
 
 ## Sources
 

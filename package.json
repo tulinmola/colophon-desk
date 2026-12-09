@@ -9,10 +9,11 @@
     "build": "vite build",
     "models:build": "node tools/build_models.js",
     "emulator:build": "node tools/build_emulator.js",
+    "screenshots:build": "playwright test --config playwright.screenshots.config.js --update-snapshots=all",
     "prettier:check": "npx prettier . --check",
     "prettier:write": "npx prettier . --write",
     "test:e2e": "playwright test --config playwright.e2e.config.js",
-    "lint": "eslint 'src/**/*.js' 'e2e/**/*.js' 'perf/**/*.js' 'tools/**/*.js' 'vite.config.js' 'playwright*.config.js' 'eslint.config.js'",
+    "lint": "eslint 'src/**/*.js' 'e2e/**/*.js' 'perf/**/*.js' 'screenshots/**/*.js' 'tools/**/*.js' 'vite.config.js' 'playwright*.config.js' 'eslint.config.js'",
     "check": "npm run prettier:check && npm run lint",
     "browsers": "playwright install chromium",
     "perf": "playwright test --config playwright.perf.config.js"

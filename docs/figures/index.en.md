@@ -32,3 +32,5 @@ Each model is built by a file of its own in [`tools/models/`](https://github.com
 Where no figure exists the part is drawn anyway, and says so: a dead flat screen is further from the machine than a tube whose figures are provisional. A guess is called a guess, in plain words, in the file that holds it, and wears no grade it did not earn. A number turned until it pleased the eye is a guess however finely it was measured afterwards.
 
 The guesses the running desk's look rests on are not hidden in the code: they stand under Picture, on the glass, for the reader to turn while watching what they shape. Most of them are the tube's own, and what evidence could ever settle those is not yet known.
+
+![Picture open beside the glass of a CPC 664's GT65 green monitor: the picture's width, height and place, and the tube's scanlines, spread and glow, each a figure to turn](picture@2x.webp)
