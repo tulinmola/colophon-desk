@@ -1,4 +1,5 @@
 import Picture from "./picture"
+import sentenceAt from "./sentence_at"
 
 // A tab hidden for an hour owes an hour of emulation. The machine loses the
 // time instead, as one switched off would.
@@ -32,6 +33,9 @@ export default class Machine {
   // How many channels it sounds on, interleaved in what is heard.
   soundChannels
 
+  // The room a tape is given, which an image must stand inside.
+  tapeCapacity
+
   #boot
   #debt = 0
   #held = new Map()
@@ -41,6 +45,7 @@ export default class Machine {
   #places
   #presentCount = 0
   #soundAt
+  #tapeAt
   #ticksPerFrame
   #ticksPerMillisecond
 
@@ -67,8 +72,10 @@ export default class Machine {
     })
     this.keys = new Array(places * 2).fill(0)
     this.soundChannels = module._desk_sound_channels()
+    this.tapeCapacity = module._desk_tape_capacity()
     this.#places = places
     this.#soundAt = module._desk_sound() / Float32Array.BYTES_PER_ELEMENT
+    this.#tapeAt = module._desk_tape()
     this.#boot = boot
     this.#module = module
     this.#ticksPerFrame = module._desk_ticks_per_frame()
@@ -149,6 +156,65 @@ export default class Machine {
       start = this.#soundAt
 
     return this.#module.HEAPF32.subarray(start, start + samples)
+  }
+
+  // A tape goes in wound to its start, as a disc goes in: an image with no
+  // room for it is never written.
+  insertTape(bytes) {
+    const module = this.#module,
+      fits = bytes.length <= this.tapeCapacity
+
+    if (fits) {
+      module.HEAPU8.set(bytes, this.#tapeAt)
+    }
+
+    const inserted = module._desk_insert_tape(bytes.length)
+
+    return inserted != 0
+  }
+
+  ejectTape() {
+    this.#module._desk_eject_tape()
+  }
+
+  // Whether the head is on the tape: PLAY down and PAUSE up.
+  engageTape(engaged) {
+    this.#module._desk_engage_tape(engaged)
+  }
+
+  tapeProblem() {
+    const module = this.#module,
+      at = module._desk_tape_problem()
+
+    return sentenceAt(module.HEAPU8, at)
+  }
+
+  // How far the tape has passed the head, and how long what is recorded on it
+  // plays, in milliseconds.
+  tapePosition() {
+    return this.#module._desk_tape_position()
+  }
+
+  tapeRecorded() {
+    return this.#module._desk_tape_recorded()
+  }
+
+  windTape(milliseconds) {
+    this.#module._desk_wind_tape(milliseconds)
+  }
+
+  // Whether the tape stopped where its image marks a stop, its head still on
+  // it, as a multiload's tape stops between its parts.
+  tapeHalted() {
+    const halted = this.#module._desk_tape_halted()
+
+    return halted != 0
+  }
+
+  // Whether a recorder joined to it may run its motor. A machine with no motor
+  // line never stops one.
+  motorAllowed() {
+    return true
   }
 
   switchOff() {

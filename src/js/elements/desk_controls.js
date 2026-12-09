@@ -139,23 +139,17 @@ function holdsAny(filename, bytes, slot) {
 }
 
 // Where the machine takes what it reads, by the view that looks at it: drive A
-// its discs and a 464's datacorder its tapes, each image alone or in an
-// archive.
+// its discs, and a datacorder or a recorder its tapes, each image alone or in
+// an archive, of the kinds the medium there reads.
 const SLOTS = {
-    drive: {
-      noun: "disc",
-      plural: "discs",
-      suffixes: [".dsk"],
-      place: "in drive A",
-      holder: "Drive A"
-    },
+    drive: { noun: "disc", plural: "discs", place: "in drive A", holder: "Drive A" },
     datacorder: {
       noun: "tape",
       plural: "tapes",
-      suffixes: [".cdt", ".tzx"],
       place: "in the datacorder",
       holder: "Datacorder"
-    }
+    },
+    recorder: { noun: "tape", plural: "tapes", place: "in the recorder", holder: "Recorder" }
   },
   ARCHIVE = ".zip"
 
@@ -334,14 +328,18 @@ class DeskControlsElement extends Element {
 
   #fitSlots(desk) {
     const { signal } = this,
-      media = { drive: desk.disc, datacorder: desk.datacorder }
+      { disc, deck } = desk,
+      media = [
+        ["drive", disc],
+        [deck?.view, deck]
+      ]
 
-    for (const [view, medium] of Object.entries(media)) {
+    for (const [view, medium] of media) {
       if (!medium) {
         continue
       }
 
-      const kind = SLOTS[view],
+      const kind = { ...SLOTS[view], suffixes: medium.suffixes },
         notice = document.createElement("output"),
         markup = slotMarkup(kind),
         shownInBar = holderMarkup(view, kind)
@@ -477,11 +475,11 @@ class DeskControlsElement extends Element {
         this.#ejectDisc()
         break
       case "press":
-        this.#pressDatacorderKey(picked.name)
+        this.#pressDeckKey(picked.name)
         break
       case "reset":
-        desk.look("datacorder")
-        desk.datacorder.resetCounter()
+        desk.look(desk.deck.view)
+        desk.deck.resetCounter()
         break
       case "choose":
         this.#choose(picked.view)
@@ -896,7 +894,7 @@ class DeskControlsElement extends Element {
 
   // The image is unpacked only once it is chosen, so an archive of several
   // costs the reader one of them and not all; and the machine is given it
-  // only once the drive or the datacorder has it, never if the reader pressed
+  // only once the drive or the deck has it, never if the reader pressed
   // EJECT first.
   #take(slot, entry) {
     return this.#taking(slot, () => this.#bring(slot, entry))
@@ -979,7 +977,7 @@ class DeskControlsElement extends Element {
     medium.eject()
   }
 
-  // A tape comes out only by the datacorder's own STOP/EJECT.
+  // A tape comes out only by its deck's own STOP/EJECT.
   #hold({ holder, view }, name) {
     const held = name != null,
       ejects = held && view == "drive",
@@ -1008,9 +1006,9 @@ class DeskControlsElement extends Element {
   }
 
   #intentOf({ name, view }) {
-    const { datacorder } = this.#desk,
+    const { deck } = this.#desk,
       ejects = name == "eject-button",
-      worked = datacorder?.answers(name) ?? null,
+      worked = deck?.answers(name) ?? null,
       takes = this.#takes(view),
       switches = view == "power",
       leads = view != null && view != this.#desk.view
@@ -1034,15 +1032,16 @@ class DeskControlsElement extends Element {
     return leads ? "look" : null
   }
 
-  // A datacorder takes no other cassette while one is carried, or while the
-  // file it is to carry is still being read: unlike a disc, a cassette on its
-  // way is not turned back.
+  // A deck takes no other cassette while one is carried, or while the file it
+  // is to carry is still being read: unlike a disc, a cassette on its way is
+  // not turned back.
   #takes(view) {
-    const { datacorder } = this.#desk,
-      slot = this.#slots.get(view),
-      busy = view == "datacorder" && (datacorder.carrying || slot.taking)
+    const slot = this.#slots.get(view),
+      slotted = slot != null,
+      decked = slotted && slot.medium == this.#desk.deck,
+      busy = decked && (slot.medium.carrying || slot.taking)
 
-    return slot != null && !busy
+    return slotted && !busy
   }
 
   #insertInto(view) {
@@ -1055,8 +1054,8 @@ class DeskControlsElement extends Element {
 
   // A browser opens the chooser only within the click that asked for it, so
   // nothing may be awaited before it opens. Each slot keeps the view the reader
-  // chose from, as a disc may still be travelling in when the datacorder's lid
-  // is clicked.
+  // chose from, as a disc may still be travelling in when a deck's lid is
+  // clicked.
   #choose(view) {
     const desk = this.#desk,
       slot = this.#slots.get(view)
@@ -1095,9 +1094,9 @@ class DeskControlsElement extends Element {
 
     this.focus()
 
-    // What the slots hold stands: a disc in the drive or a tape in the
-    // datacorder is in it whether the machine is running or not, and is there
-    // again when the power comes back.
+    // What the slots hold stands: a disc in the drive or a tape in its deck is
+    // in it whether the machine is running or not, and is there again when the
+    // power comes back.
     if (off) {
       this.#desk.switchOff()
       this.#keyboard.releaseKeys()
@@ -1129,13 +1128,13 @@ class DeskControlsElement extends Element {
     this.#hold(slot, null)
   }
 
-  #pressDatacorderKey(name) {
-    const desk = this.#desk,
-      slot = this.#slots.get("datacorder")
+  #pressDeckKey(name) {
+    const { deck } = this.#desk,
+      slot = this.#slots.get(deck.view)
 
-    desk.look("datacorder")
+    this.#desk.look(deck.view)
 
-    const ejected = desk.datacorder.press(name)
+    const ejected = deck.press(name)
 
     if (ejected) {
       this.#tell(slot.notice, "")

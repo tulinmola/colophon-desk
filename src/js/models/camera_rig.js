@@ -17,12 +17,14 @@ const DESK_VIEW = { heading: -32, elevation: 16, margin: 0.25 },
   DISPLAY_VIEW = { heading: 0, elevation: 6, margin: 0.12 },
   DRIVE_VIEW = { heading: -22, elevation: 34, margin: 0.1, closest: 0.45 },
   DATACORDER_VIEW = { heading: -12, elevation: 48, margin: 0.12, closest: 0.3 },
+  RECORDER_VIEW = { heading: -12, elevation: 52, margin: 0.22, closest: 0.3 },
   POWER_VIEW = { heading: -25, elevation: 55, margin: 0.35, closest: 0.2 },
   KEYS_VIEW = { heading: 0, elevation: 62, margin: 0.04 },
   WORKED_VIEWS = {
     power: POWER_VIEW,
     drive: DRIVE_VIEW,
     datacorder: DATACORDER_VIEW,
+    recorder: RECORDER_VIEW,
     keys: KEYS_VIEW
   }
 
@@ -125,10 +127,10 @@ export default class CameraRig {
   // The whole desk is everything standing on it, the display among the
   // pieces; each place worked, where the desk has it, is the parts the reader
   // works there and the face framed to watch them.
-  use({ computer, display, pieces, power, drive, datacorder, keys }) {
+  use({ computer, display, pieces, power, drive, datacorder, recorder, keys }) {
     const glass = display.getObjectByName("screen"),
       leadsTo = this.#leadsTo,
-      worked = { power, drive, datacorder, keys }
+      worked = { power, drive, datacorder, recorder, keys }
 
     // A box takes its object's ancestors as they last stood, and nothing has
     // been drawn yet to carry the pieces to their places about the computer.

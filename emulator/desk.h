@@ -9,6 +9,8 @@
 #include <stdint.h>
 
 #include "keyboard.h"
+#include "tape.h"
+#include "tzx.h"
 
 /* The most any machine here holds: a 6128's 128K, and a +2's, of memory; a
    CPC's 32K image, and a +2's two ROMs, of firmware; and a CPC's raster, of
@@ -43,6 +45,10 @@ typedef struct {
   uint32_t ticks_per_second;
   uint32_t ticks_per_frame;
   uint32_t sound_channels;
+  /* Whose rules and clock its tapes are read by (tzx.h). */
+  tzx_machine tape_read_by;
+  /* Puts the deck in the machine, or takes it out with NULL. */
+  void (*insert_tape)(tape_t *deck);
 } desk_machine_t;
 
 /* The machine just booted, which answers every call from here on. */
@@ -53,5 +59,17 @@ void desk_blank_picture(void);
 /* After every tick: whether what the machine sounds moved on it, which a
    machine says more cheaply than its levels can be asked for. */
 void desk_heard(bool moved);
+
+/* Gives the machine the deck as it stands; owed after a boot too, whose init
+   cleared it, as a tape in the deck stays in it while the power is off. */
+void desk_seat_tape(void);
+
+/* At the end of every run: on how many of its ticks the tape moved past the
+   head. */
+void desk_tape_turned(uint32_t ticks);
+
+/* Whether the tape stopped where its image marks a stop, the head still on
+   it. */
+bool desk_tape_halted(void);
 
 #endif

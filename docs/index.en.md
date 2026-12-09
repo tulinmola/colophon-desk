@@ -41,7 +41,9 @@ On a screen that is touched and has no keys of its own, the bar's keyboard lays 
 
 ![The same phone turned on its side: the glass, and the pad of O, P, Q, A and SPACE alone](phone-turned@2x.webp)
 
-Where a desk reads files, the bar names what holds them, and a disc or a tape goes in from the reader's own files, chosen with Insert or dropped on the desk: a disc as a `.dsk` image, a tape as a `.cdt` or a `.tzx`, each alone or in a `.zip`, which asks which when it holds more than one.
+Where a desk reads files, the bar names what holds them, and a disc or a tape goes in from the reader's own files, chosen with Insert or dropped on the desk: a disc as a `.dsk` image, a tape as a `.cdt` or a `.tzx` for an Amstrad and as a `.tzx` or a `.tap` for a Spectrum, each alone or in a `.zip`, which asks which when it holds more than one.
+
+A tape plays while PLAY holds the head on it. A Spectrum's stops where its image marks a stop, as a multiload's does between its parts, and PLAY is let up there to be pressed again. A 664 or a 6128 runs the recorder beside it through its REM socket, F.F. and REW as well as PLAY, so a tape winds there only while the computer runs the motor, as `|TAPE:CAT` does.
 
 Picture holds [the figures the desk guessed](figures/index.en.md#what-is-guessed), the tube's among them, for the reader to turn while watching the glass.
 
@@ -51,4 +53,4 @@ The machine is heard once the reader has pressed something on the page, which is
 
 No firmware is kept at the desk, and none is served from it. The first time a computer is set up, the reader's own browser fetches its firmware from copies the desk names, each at a fixed commit, checks the bytes against the hash they are pinned to before the machine is booted, and keeps them in its own storage where the browser allows it, so that the next time nothing need be fetched. Where each image comes from, the permission it is fetched under and what that permission does not reach are written where the desk fetches them, in [`src/js/emulator/firmware.js`](https://github.com/tulinmola/colophon-desk/blob/main/src/js/emulator/firmware.js).
 
-No software is kept either: what goes into a drive or a datacorder is the reader's own, and nothing of it leaves the browser.
+No software is kept either: what goes into a drive, a datacorder or a recorder is the reader's own, and nothing of it leaves the browser.

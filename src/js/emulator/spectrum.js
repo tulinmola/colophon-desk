@@ -103,6 +103,10 @@ export default class Spectrum extends Machine {
   // the machine's alone.
   shiftsWithControl = true
 
+  // Its tapes, as the timings a .tzx records or the bare blocks a .tap holds
+  // [C]: https://worldofspectrum.org/faq/reference/formats.htm
+  tapeSuffixes = [".tzx", ".tap"]
+
   fullScale
 
   static async create({ anisotropy, computer, language, displayKind }) {

@@ -20,8 +20,10 @@ const THROWN_OUT = 0.03
 export default class Disc {
   model
 
-  // The room the machine gives a disc, which an image must stand inside.
+  // The room the machine gives a disc, which an image must stand inside, and
+  // the images it reads.
   capacity
+  suffixes
 
   #arrived = null
   #bound
@@ -45,6 +47,7 @@ export default class Disc {
 
     this.model = model
     this.capacity = machine.discCapacity
+    this.suffixes = machine.discSuffixes
     this.#machine = machine
     this.#label = new Label(label)
     this.#rest.copy(model.position)

@@ -425,6 +425,12 @@ const DOOR = { left: 298.8, right: 421.1, fromRear: 42.1, toRear: 113.3 },
   WINDOW_THICKNESS = 2,
   DOOR_THICKNESS = 1.5
 
+// How the door opens is seen on no +2. The 464's lid, of the same family, turns about a hinge 8.7 behind its recess's rear edge and 12 below its top, as tools/models/cpc464.js fits it to the museum's photographs, which is taken here, a guess.
+const DOOR_HINGE = { behind: 8.7, below: 12 }
+
+// A seated cassette stands about the spindles, label up and its tape's edge toward the keys, as in the 464, its hubs' line 34.8 behind that edge and its body 63.8 deep and 8.7 thick, as tools/models/compact_cassette.js gives them from ECMA-34 and IEC 94-7. How deep under the top it sits is seen on no +2: the 464's upper face, 7.5 under its top, tools/models/cpc464.js, is taken, a guess.
+const SEATED = { hubsBehindEdge: 34.8, depth: 63.8, upperFace: 7.5, thickness: 8.7 }
+
 // The rainbow's stripes, red, yellow, green and blue, part at a quarter, 0.47 and 0.655 of its depth on the French top and the Commons UK top alike, with an edge of orange between the red and the yellow too narrow to draw [E]. "DATACORDER" fills the rainbow in a wide bold oblique, on the French top and the Spanish one, its letters the stripes darkened about 0.7 of the way to black, read by eye; Heros Bold Italic is fitted to it.
 const RAINBOW_PARTS = [0.25, 0.47, 0.655],
   RAINBOW_LETTERS = { word: "DATACORDER", darkening: 0.7 }
@@ -1864,9 +1870,23 @@ function buildBadges() {
   return { parts, rooms: [sinclair.room, capacity.room, name.room] }
 }
 
-// The door: its frame behind the window, the clear window, and the inlay over the cassette's front, each flush with the bands' top, and the holder hanging under the window.
+function subtracted(place, origin) {
+  return place.map((value, axis) => value - origin[axis])
+}
+
+// The door: its frame behind the window, the clear window, and the inlay over the cassette's front, each flush with the bands' top, and the holder hanging under the window. It swings on its hinge, so each of its parts is given from the hinge's line, and a cassette's seat stands among them.
 function buildDoor() {
-  const across = { left: DOOR.left + HAIRLINE, right: DOOR.right - HAIRLINE },
+  const middle = (DOOR.left + DOOR.right) / 2,
+    hingeAlong = alongFromRear(TOP_PLANE, DOOR.fromRear - DOOR_HINGE.behind),
+    hingeAt = onPlaneAt(TOP_PLANE, middle, hingeAlong, -DOOR_HINGE.below),
+    hinge = centred(hingeAt),
+    toHinge = hinge.map(value => -value),
+    seatFromRear = SPINDLES.fromRear + SEATED.hubsBehindEdge - SEATED.depth / 2,
+    seatAlong = alongFromRear(TOP_PLANE, seatFromRear),
+    seatBelow = SEATED.upperFace + SEATED.thickness / 2,
+    seatAt = onPlaneAt(TOP_PLANE, SPINDLES.middle, seatAlong, -seatBelow),
+    seat = centred(seatAt),
+    across = { left: DOOR.left + HAIRLINE, right: DOOR.right - HAIRLINE },
     rail = planePart({
       name: "cassette-door-rail",
       plane: TOP_PLANE,
@@ -1901,15 +1921,29 @@ function buildDoor() {
       holderTop + HOLDER.thickness + OVERRUN,
       OVERRUN
     ),
-    holder = plate.cut(opening)
-
-  return {
-    name: "cassette-door",
-    parts: [
+    holder = plate.cut(opening),
+    parts = [
       rail,
       window,
       { ...inlay, print: INLAY_PRINT },
       { name: "cassette-holder", shape: holder.translate(CENTRING), material: HOLDER_PLASTIC }
+    ],
+    hinged = parts.map(function (part) {
+      const placed = Object.hasOwn(part, "place")
+
+      if (placed) {
+        return { ...part, place: subtracted(part.place, hinge) }
+      }
+
+      return { ...part, shape: part.shape.translate(toHinge) }
+    })
+
+  return {
+    name: "cassette-door",
+    place: hinge,
+    parts: [
+      ...hinged,
+      { name: "cassette-seat", place: subtracted(seat, hinge), tilt: TOP_PLANE.fall, parts: [] }
     ]
   }
 }

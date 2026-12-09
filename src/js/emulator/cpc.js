@@ -2,6 +2,7 @@ import { KEY_GUIDE, KEY_MATRIX, TAPPING } from "./cpc_keys"
 import Machine from "./machine"
 import createModule from "./module"
 import fetchFirmware from "./firmware"
+import sentenceAt from "./sentence_at"
 
 // Port B's bits 1 to 3 read "Not option link LK1…LK3", a link fitted reading 0
 // [A], SOFT 968: https://archive.org/details/SOFT968TheAmstrad6128FirmwareManual.
@@ -86,8 +87,6 @@ const SIGNALS = {
   }
 }
 
-const TEXT = new TextDecoder()
-
 export default class Cpc extends Machine {
   keyMatrix = KEY_MATRIX
   keyGuide = KEY_GUIDE
@@ -105,14 +104,17 @@ export default class Cpc extends Machine {
   // [E].
   fullScale = 10200
 
-  // The room a disc and a tape are each given here, which an image must
-  // stand inside.
+  // The discs its drive reads, as the emulator's dsk.c reads their images, and
+  // its tapes, as a .cdt, which is the TZX format, or under that format's own
+  // name [C]: https://cpctech.cpcwiki.de/docs/cdtcpc.html
+  discSuffixes = [".dsk"]
+  tapeSuffixes = [".cdt", ".tzx"]
+
+  // The room a disc is given here, which an image must stand inside.
   discCapacity
-  tapeCapacity
 
   #discAt
   #module
-  #tapeAt
 
   // A drive standing beside it, where one does, brings its interface.
   static async create({ anisotropy, computer, language, drive }) {
@@ -162,8 +164,6 @@ export default class Cpc extends Machine {
     super(module, { boot, codes: COLOUR_CODES, signals: SIGNALS, guesses: {}, anisotropy })
     this.#discAt = module._desk_disc()
     this.discCapacity = module._desk_disc_capacity()
-    this.#tapeAt = module._desk_tape()
-    this.tapeCapacity = module._desk_tape_capacity()
     this.#module = module
   }
 
@@ -193,66 +193,21 @@ export default class Cpc extends Machine {
   }
 
   discProblem() {
-    const at = this.#module._desk_disc_problem()
-
-    return this.#sentenceAt(at)
-  }
-
-  // A tape goes in wound to its start, as a disc goes in: an image with no
-  // room for it is never written.
-  insertTape(bytes) {
     const module = this.#module,
-      fits = bytes.length <= this.tapeCapacity
+      at = module._desk_disc_problem()
 
-    if (fits) {
-      module.HEAPU8.set(bytes, this.#tapeAt)
-    }
-
-    const inserted = module._desk_insert_tape(bytes.length)
-
-    return inserted != 0
+    return sentenceAt(module.HEAPU8, at)
   }
 
-  ejectTape() {
-    this.#module._desk_eject_tape()
-  }
+  // Its motor line reaches a recorder through its TAPE socket and the CL1
+  // lead: "Insert the plug at the end of the Blue cable into the socket on
+  // your cassette unit marked REMOTE or REM" [A], CPC664 User Instructions,
+  // Foundation Course ch. 1 p. 7: https://archive.org/details/amstrad-cpc664-user-manual.
+  // The motor runs as the reel the line drives turns, and not while the machine
+  // is switched off.
+  motorAllowed() {
+    const turning = this.#module._desk_reel_turning()
 
-  // Whether the head is on the tape: PLAY down and PAUSE up.
-  engageTape(engaged) {
-    this.#module._desk_engage_tape(engaged)
-  }
-
-  tapeProblem() {
-    const at = this.#module._desk_tape_problem()
-
-    return this.#sentenceAt(at)
-  }
-
-  // How far the tape has passed the head, and how long what is recorded on it
-  // plays, in milliseconds.
-  tapePosition() {
-    return this.#module._desk_tape_position()
-  }
-
-  tapeRecorded() {
-    return this.#module._desk_tape_recorded()
-  }
-
-  windTape(milliseconds) {
-    this.#module._desk_wind_tape(milliseconds)
-  }
-
-  #sentenceAt(at) {
-    const heap = this.#module.HEAPU8,
-      reported = at != 0
-
-    if (!reported) {
-      return null
-    }
-
-    const end = heap.indexOf(0, at),
-      sentence = heap.subarray(at, end)
-
-    return TEXT.decode(sentence)
+    return this.running && turning != 0
   }
 }

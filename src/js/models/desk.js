@@ -13,6 +13,7 @@ import Model from "./model"
 import Modulator from "./modulator"
 import PIECES from "../pieces"
 import Receiver from "./receiver"
+import Recorder from "./recorder"
 import ScreenLight from "./screen_light"
 import Tea2000 from "./tea2000"
 import { arrange } from "./arrangement"
@@ -20,8 +21,7 @@ import boundsOf from "./bounds_of"
 import { loadHandwriting } from "./handwriting"
 
 // One chosen gap of 30 mm stands between the computer's cabinet and the rear of the disc and of the cassette lying before it: an arrangement choice, not a measurement; the display stands behind as every desk is arranged.
-const GAP = 0.03,
-  CABINET_PARTS = ["cabinet-top", "cabinet-bottom"]
+const GAP = 0.03
 
 // The parts of a drive built into the computer, which lead the eye to it; a
 // drive standing on its own leads it from all of itself.
@@ -98,11 +98,11 @@ function handwritingFor(tally) {
   return tally.expect(writing, HANDWRITING)
 }
 
-// How far forward the computer's cabinet reaches.
-function frontOf(model) {
+// How far forward the computer's case reaches, by the parts it is made of.
+function frontOf(model, caseParts) {
   const cabinet = new Box3()
 
-  for (const name of CABINET_PARTS) {
+  for (const name of caseParts) {
     const part = model.getObjectByName(name),
       reach = boundsOf(part)
 
@@ -112,23 +112,43 @@ function frontOf(model) {
   return cabinet.max.z
 }
 
-// The computers the desk runs, each by the machine that runs it, what puts its
-// picture on a television's aerial, the disc that lies before its drive where
-// it reads discs, and the cassette before its datacorder where it has one.
+const CPC_CASE = ["cabinet-top", "cabinet-bottom"]
+
+// The computers the desk runs, each by the machine that runs it, the parts its
+// case is made of, what puts its picture on a television's aerial, the disc
+// that lies before its drive where it reads discs, and the cassette before its
+// datacorder where it has one, or before the recorder standing beside it where
+// one does. Amsoft's CT-15 is Amstrad's own blank, tools/models/ct15.js, and
+// lies before every Amstrad computer's deck, the +2's among them, a choice;
+// tools/models/sound_on_sound_c15.js says why the Sound-on-Sound lies before
+// the 48K's Computone.
 const RUNNING = {
-  cpc464: { machine: Cpc, aerial: Modulator, disc: "cf2", cassette: "ct15" },
-  cpc664: { machine: Cpc, aerial: Modulator, disc: "cf2" },
-  cpc6128: { machine: Cpc, aerial: Modulator, disc: "cf2" },
-  spectrum48: { machine: Spectrum, aerial: Lm1889 },
-  spectrumplus2: { machine: Spectrum, aerial: Tea2000 }
+  cpc464: { machine: Cpc, caseParts: CPC_CASE, aerial: Modulator, disc: "cf2", cassette: "ct15" },
+  cpc664: { machine: Cpc, caseParts: CPC_CASE, aerial: Modulator, disc: "cf2", cassette: "ct15" },
+  cpc6128: { machine: Cpc, caseParts: CPC_CASE, aerial: Modulator, disc: "cf2", cassette: "ct15" },
+  spectrum48: {
+    machine: Spectrum,
+    caseParts: ["upper-case", "lower-case"],
+    aerial: Lm1889,
+    cassette: "sound_on_sound_c15"
+  },
+  spectrumplus2: {
+    machine: Spectrum,
+    caseParts: ["top-case", "base"],
+    aerial: Tea2000,
+    cassette: "ct15"
+  }
 }
 
 // The desk switched on: the computer running, its picture on the glass, its
 // sound heard, and a disc lying before its drive and a cassette before its
-// datacorder where it has them, all seen by a camera the reader turns.
+// deck where it has them, all seen by a camera the reader turns.
 export default class Desk {
   scene = new Scene()
-  datacorder = null
+
+  // The cassette deck: the datacorder built into the computer, or the
+  // recorder standing beside it.
+  deck = null
   disc = null
   machine = null
   settings
@@ -172,7 +192,7 @@ export default class Desk {
   // and the light its display throws. It runs a computer before a display it
   // is offered with, at night.
   async load({ computer, language, pieces }, { anisotropy, studio, tally }) {
-    const { monitor, television, drive } = pieces,
+    const { monitor, television, drive, recorder } = pieces,
       both = monitor != null && television != null,
       displayKind = monitor == null ? "television" : "monitor",
       display = pieces[displayKind],
@@ -204,7 +224,9 @@ export default class Desk {
         Model.load(name, { anisotropy, language, tally })
       ),
       readsDiscs = running.disc != null && Machine.readsDiscs({ computer, drive }),
-      media = [readsDiscs ? running.disc : null, running.cassette ?? null],
+      builtIn = Datacorder.builtInto(computer),
+      decked = builtIn || recorder != null,
+      media = [readsDiscs ? running.disc : null, decked ? running.cassette : null],
       written = { anisotropy, language, tally },
       [loadingDisc, loadingCassette] = this.#loadMedia(media, written),
       loading = [
@@ -242,12 +264,14 @@ export default class Desk {
     this.#wireLamps(model, byKind.drive)
     this.scene.add(model, ...models)
 
+    const front = frontOf(model, running.caseParts)
+
     if (disc) {
-      this.#layDisc(model, holder, disc)
+      this.#layDisc(front, holder, disc)
     }
 
     if (cassette) {
-      this.#layCassette(model, cassette)
+      this.deck = this.#standDeck({ model, front, computer, builtIn }, byKind.recorder, cassette)
     }
 
     this.#layGlass()
@@ -259,15 +283,18 @@ export default class Desk {
       plasticRoughness = roughnessOf(plastics, PLASTIC_ROUGHNESS)
 
     this.settings = { ...screen.settings, ...model.keyboard, plasticRoughness }
-    this.#rig.use({
-      computer: model,
-      display: byKind[displayKind],
-      pieces: models,
+
+    const worked = {
       power: this.#powerOf(model, byKind.supply),
       drive: disc ? this.#driveOf(model, byKind.drive) : null,
-      datacorder: cassette ? this.#datacorderOf(model) : null,
       keys: this.#keyboardOf(model)
-    })
+    }
+
+    if (this.deck) {
+      worked[this.deck.view] = this.#deckOf(this.deck)
+    }
+
+    this.#rig.use({ computer: model, display: byKind[displayKind], pieces: models, ...worked })
     this.#amplifier = new Amplifier(machine)
   }
 
@@ -327,7 +354,7 @@ export default class Desk {
     this.#amplifier.advance()
     this.#rig.advance(now)
     this.disc?.advance(now)
-    this.datacorder?.advance(now)
+    this.deck?.advance(now)
 
     if (this.#driveLens) {
       const inUse = machine.driveInUse()
@@ -362,7 +389,7 @@ export default class Desk {
     this.machine.dispose()
     this.#computer.dispose()
     this.disc?.dispose()
-    this.datacorder?.dispose()
+    this.deck?.dispose()
     this.#glass.dispose()
     this.#screenLight.dispose()
 
@@ -465,11 +492,11 @@ export default class Desk {
   }
 
   // Before the drive's slot, which a DDI-1 stands level with the computer.
-  #layDisc(model, holder, disc) {
+  #layDisc(front, holder, disc) {
     const slot = holder.getObjectByName("drive-slot"),
       slotMiddle = new Vector3(),
       discBounds = boundsOf(disc),
-      rear = frontOf(model) + GAP
+      rear = front + GAP
 
     slot.getWorldPosition(slotMiddle)
     disc.position.set(slotMiddle.x, 0, rear - discBounds.min.z)
@@ -477,21 +504,33 @@ export default class Desk {
     this.scene.add(disc)
   }
 
-  // Before the datacorder's lid, flat on the desk.
-  #layCassette(model, cassetteModel) {
-    const lid = model.getObjectByName("cassette-lid"),
-      lidMiddle = new Vector3(),
-      lidBounds = boundsOf(lid),
-      cassetteBounds = boundsOf(cassetteModel),
-      rear = frontOf(model) + GAP
+  // The datacorder built into the computer, or else the recorder standing
+  // beside it, with its cassette lying before it.
+  #standDeck({ model, front, computer, builtIn }, recorder, cassetteModel) {
+    const holder = builtIn ? model : recorder,
+      cassette = this.#layCassette(front, holder, cassetteModel),
+      machine = this.machine
 
-    lidBounds.getCenter(lidMiddle)
-    cassetteModel.position.set(lidMiddle.x, -cassetteBounds.min.y, rear - cassetteBounds.min.z)
+    if (builtIn) {
+      return new Datacorder(model, cassette, machine, computer)
+    }
+
+    return new Recorder(recorder, cassette, machine)
+  }
+
+  // Before the computer, flat on the desk, in line with the seat it goes into
+  // in the deck that holds it.
+  #layCassette(front, holder, cassetteModel) {
+    const seat = holder.getObjectByName("cassette-seat"),
+      seatMiddle = new Vector3(),
+      cassetteBounds = boundsOf(cassetteModel),
+      rear = front + GAP
+
+    seat.getWorldPosition(seatMiddle)
+    cassetteModel.position.set(seatMiddle.x, -cassetteBounds.min.y, rear - cassetteBounds.min.z)
     this.scene.add(cassetteModel)
 
-    const cassette = new Cassette(cassetteModel)
-
-    this.datacorder = new Datacorder(model, cassette, this.machine)
+    return new Cassette(cassetteModel)
   }
 
   // A drive runs deep into whatever holds it; only its face, at the front, is
@@ -510,19 +549,18 @@ export default class Desk {
     return { face, parts }
   }
 
-  // The datacorder frames the parts a reader works and the counter they read.
-  #datacorderOf(model) {
-    const parts = Datacorder.PARTS.map(name => model.getObjectByName(name)),
-      counter = model.getObjectByName("counter"),
-      face = new Box3()
+  // A deck frames the parts a reader works and whatever else it names to be
+  // watched.
+  #deckOf({ worked, framed }) {
+    const face = new Box3()
 
-    for (const part of [...parts, counter]) {
+    for (const part of framed) {
       const reach = boundsOf(part)
 
       face.union(reach)
     }
 
-    return { face, parts }
+    return { face, parts: worked }
   }
 
   #keyboardOf({ keycaps }) {

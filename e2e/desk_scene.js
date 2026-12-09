@@ -106,11 +106,62 @@ async function pointAt(page, { x, y }) {
   return { x: box.x + box.width * x, y: box.y + box.height * y }
 }
 
+async function clickAt(page, place) {
+  const point = await pointAt(page, place)
+
+  await page.mouse.click(point.x, point.y)
+}
+
+// The red, green and blue the page shows at a place on the canvas.
+async function colourAt(page, place) {
+  const point = await pointAt(page, place),
+    shot = await page.screenshot({ clip: { x: point.x, y: point.y, width: 1, height: 1 } }),
+    pixels = await page.evaluate(async function (encoded) {
+      const image = new Image()
+
+      image.src = `data:image/png;base64,${encoded}`
+      await image.decode()
+
+      const canvas = new OffscreenCanvas(1, 1),
+        context = canvas.getContext("2d")
+
+      context.drawImage(image, 0, 0)
+
+      return Array.from(context.getImageData(0, 0, 1, 1).data)
+    }, shot.toString("base64")),
+    [red, green, blue] = pixels
+
+  return [red, green, blue]
+}
+
+// What a pixel of the picture may stand above the dark it started from before
+// it counts as lit.
+const LIT = 40
+
+// The brightest of red, green and blue at a place on the canvas.
+async function lightAt(page, place) {
+  const colour = await colourAt(page, place)
+
+  return Math.max(...colour)
+}
+
+// How far green stands above red and blue at a place on the canvas.
+async function greennessAt(page, place) {
+  const [red, green, blue] = await colourAt(page, place)
+
+  return green - Math.max(red, blue)
+}
+
 export {
   DRIVE,
+  LIT,
   SLOW_WAIT,
   blank,
+  clickAt,
+  colourAt,
   filesLaidOut,
+  greennessAt,
+  lightAt,
   pointAt,
   pressInBar,
   scene,
