@@ -8,7 +8,6 @@ export default defineConfig({
   timeout: 180000,
   expect: { timeout: 60000, toHaveScreenshot: { scale: "device" } },
   fullyParallel: true,
-  workers: 4,
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1280, height: 800 },

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test"
 // The most of its own time the machine runs in one frame, as src/js/emulator/machine.js caps it, and
 // a boot long enough for every machine here to stand at its prompt.
 const FRAME_MILLISECONDS = 80,
-  BOOT_MILLISECONDS = 2400
+  BOOT_MILLISECONDS = 2000
 
 const BOOTING = { width: 320, height: 200 },
   UPRIGHT = { width: 390, height: 844 },
